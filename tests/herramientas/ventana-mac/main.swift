@@ -34,7 +34,7 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 // Oculta siempre: el arnés ordena la ventana casi transparente y sin foco (ni la ve la persona).
 let entorno = ProcessInfo.processInfo.environment
-let deVersiones = ["versiones", "rehacer-real", "datos", "volver-sin-servidor"].contains(escenario)
+let deVersiones = ["versiones", "rehacer-real", "datos", "volver-sin-servidor", "hogares-cambiar", "hogares-actualizar"].contains(escenario)
 func ruta(_ clave: String) -> URL? { deVersiones ? entorno[clave].map { URL(fileURLWithPath: $0) } : nil }
 // A previous version is saved from the start: the failure sheet reads it from disk before it says what it offers.
 if escenario == "volver-sin-servidor", let e = entorno["FC_ESTADO_VERSION"] {
@@ -59,7 +59,7 @@ if escenario.hasPrefix("ya-encendida") {
 let plazoEntrada: TimeInterval = escenario.hasPrefix("huella-") ? Double(entorno["FC_PLAZO_ENTRADA"] ?? "") ?? 25 : 25
 let v = Ventana(servidor: URL(fileURLWithPath: args[2]), apagar: URL(fileURLWithPath: args[3]),
                 ofertas: ruta("FC_OFERTAS"), cambiar: ruta("FC_CAMBIAR"), datos: ruta("FC_DATOS"),
-                ejecutable: ruta("FC_EJECUTABLE"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
+                ejecutable: ruta("FC_EJECUTABLE"), hogares: ruta("FC_HOGARES"), trasCambio: escenario == "tras-cambio" ? entorno["FC_TRAS_CAMBIO"] : nil,
                 plazoEntrada: plazoEntrada, nombreMarco: nombreMarco, mostrar: false, almacenEfimero: true)
 /// Las respuestas que la persona daría a los diálogos de versión, en orden; cada pregunta se anota.
 var respuestas: [Bool] = []
@@ -74,6 +74,7 @@ v.mostrarFallo = { anotar("fallos", $0) }
 v.avisar = { anotar("avisos", $0) }
 v.copiar = { anotar("copiados", $0) }
 v.terminar = { registro["pidioSalir"] = true }
+v.abrirOtroHogar = { d in anotar("abiertos", "\(d.app.path)|\(d.carpeta.path)|\(d.nombre ?? "")"); return true }
 // Salvo en «rehacer-real», el arnés no sale ni lanza otro finco: anota el relanzo y hace lo que haría la ventana
 // nueva (abrir en «Novedades» y decirlo) en esta misma, para seguir el escenario.
 if escenario != "rehacer-real" {
@@ -945,6 +946,53 @@ Task { @MainActor in
         registro["cargo"] = await cargada("Inicio")
         registro["tamano"] = "\(Int(v.window.frame.width))x\(Int(v.window.frame.height))"
         registro["posicion"] = "\(Int(v.window.frame.origin.x)),\(Int(v.window.frame.origin.y))"
+        imprimirYSalir()
+    case "hogares-cambiar":
+        // «Abrir» in «Tus hogares»: the window asks `hogares` where the household lives, stops this server, and leaves the other
+        // household's window to open once it quits. A household that cannot open, or a row out of range, changes nothing.
+        let estado = URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]!)
+        func llamadas() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("hogares.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+        func clic(_ id: String) async { _ = await js("document.getElementById('\(id)').click()"); try? await Task.sleep(nanoseconds: 700_000_000) }
+        registro["cargo"] = await cargada("Inicio")
+        let base = v.inicio!
+        v.web.load(URLRequest(url: v.urlDe("/hogares")!))
+        _ = await cargada("Hogares")
+        await clic("abrir-x")
+        registro["filaFueraNoPide"] = llamadas().isEmpty
+        await clic("abrir-1")
+        _ = await esperar { !((registro["avisos"] as? [String]) ?? []).isEmpty && !v.cambiandoVersion }
+        registro["sinTerminarSigueVivo"] = await vivo(base)
+        registro["pidioSalirSinTerminar"] = registro["pidioSalir"] as? Bool ?? false
+        await clic("abrir-2")
+        _ = await esperar(30) { registro["pidioSalir"] as? Bool == true }
+        registro["servidorTrasCambiar"] = await vivo(base)
+        registro["llamadas"] = llamadas()
+        imprimirYSalir()
+    case "hogares-actualizar":
+        // «Actualizar a vX»: after this household's own install, the window asks `hogares` to put the same version into the
+        // others in turn, and says what happened in each, whether the install here worked or not.
+        let estado = URL(fileURLWithPath: entorno["FC_ESTADO_VERSION"]!)
+        func llamadas() -> [String] { ((try? String(contentsOf: estado.appendingPathComponent("hogares.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+        func otro(_ linea: String) { try! (linea + "\n").write(to: estado.appendingPathComponent("otro-hogar"), atomically: true, encoding: .utf8) }
+        func clic(_ id: String) async { _ = await js("document.getElementById('\(id)').click()"); try? await Task.sleep(nanoseconds: 700_000_000) }
+        func listo() async -> Bool { await esperar(40) { !v.cambiandoVersion && !v.iniciando && v.inicio != nil && v.web.url?.path == "/novedades" && !v.web.isLoading && !v.buscando } }
+        registro["cargo"] = await cargada("Inicio")
+        _ = await esperar(20) { v.oferta?.lista == true }
+        _ = await ir("Novedades", "/novedades")
+        otro(#"{"nombre":"Casa padres sint","ok":true,"codigo":null}"#)
+        respuestas = [true]; await clic("inst")
+        _ = await esperar(40) { ((registro["relanzos"] as? [String]) ?? []).count == 1 }
+        _ = await listo()
+        registro["relanzoAmbos"] = (registro["relanzos"] as? [String])?.last ?? ""
+        try! #"{"estado":"lista","version":"v1.2","actual":"v1.1","puede_volver":true}"#.write(to: estado.appendingPathComponent("oferta.json"), atomically: true, encoding: .utf8)
+        v.buscarVersion(); _ = await esperar(20) { v.oferta?.version == "v1.2" && !v.buscando }
+        otro(#"{"nombre":"Casa padres sint","ok":false,"codigo":"version-ensayo-migracion"}"#)
+        FileManager.default.createFile(atPath: estado.appendingPathComponent("fallo").path, contents: Data("version-sin-conexion".utf8))
+        respuestas = [true]; await clic("inst")
+        _ = await esperar(40) { ((registro["avisos"] as? [String]) ?? []).contains { $0.hasPrefix("No se instaló v1.2") } }
+        registro["avisoFalloAqui"] = (registro["avisos"] as? [String])?.last ?? ""
+        registro["llamadas"] = llamadas()
+        _ = v.applicationShouldTerminate(NSApp)
         imprimirYSalir()
     case "sin-enlace":
         _ = await esperar(40) { !((registro["fallos"] as? [String]) ?? []).isEmpty }

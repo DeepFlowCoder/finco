@@ -39,11 +39,12 @@ test('plantilla: diario, sin corrida al instalar y sin datos del hogar', () => {
   assert.match(t, /<key>RunAtLoad<\/key>\s*<false\/>/);
   assert.doesNotMatch(t, /KeepAlive|ledger|estado_cuenta|osascript/);
 });
-test('el punto de salida conserva el título fijo y valida el texto antes de llamar a osascript', () => {
-  const fuente = readFileSync(new URL('../avisos.mjs', import.meta.url), 'utf8');
-  assert.match(fuente, /with title "finco"/);
-  assert.match(fuente, /execFileSync\('osascript', \['-e', '[^']+', textoDeAvisoSeguro\(texto\)\]/);
-  assert.doesNotMatch(fuente, /execSync\(|display notification.*\$\{/);
+test('los trabajos avisan sólo por el punto de salida que valida el texto antes de llamar a osascript', () => {
+  for (const guion of ['avisos.mjs', 'cfo.mjs', 'cfo-junta.mjs']) {
+    const fuente = readFileSync(new URL(`../${guion}`, import.meta.url), 'utf8');
+    assert.match(fuente, /avisarEnLaMac\(/, guion);
+    assert.doesNotMatch(fuente, /osascript|execSync\(|display notification/, guion);
+  }
 });
 // SPEC-finanzas§revision-semanal-RS6: el aviso semanal del CFO no lleva cifras, comercios ni fechas.
 test('aviso semanal del CFO: texto fijo sin cifras, sólo si se pide, y los lunes', () => {

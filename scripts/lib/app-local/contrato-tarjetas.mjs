@@ -5,6 +5,8 @@
 export const RUTAS_TARJETAS = Object.freeze({
   tarjetas: "/tarjetas",
   hogares: "/hogares",
+  // «Crear otro hogar» and «Terminar de crear», in the Mac's window: the new folder, its row on the Mac's list and the Terminal.
+  hogaresCrear: "/hogares/crear",
   // The message box: the form's answer (a read; an expense is handed on to `/anotar/linea`, which keeps its own class) and the
   // bounded script that adds the box's destination line.
   tarjetasMensaje: "/tarjetas/mensaje",
@@ -97,6 +99,16 @@ function erroresDeLibro(l) {
   return e;
 }
 
+const ESTADOS_DE_HOGAR_EN_LA_MAC = Object.freeze(["listo", "sin-terminar", "sin-carpeta"]);
+
+/** The Mac's households: each with its row, whether it is this one and how far its making got; a name only as text or none yet. */
+function errorDeLaMac(m) {
+  if (!m || typeof m.disponible !== "boolean") return true;
+  if (!m.disponible) return !texto(m.rechazo);
+  if (typeof m.libre !== "boolean" || typeof m.sinNombre !== "boolean" || !Array.isArray(m.hogares)) return true;
+  return !m.hogares.every((x) => Number.isInteger(x?.fila) && typeof x.este === "boolean" && ESTADOS_DE_HOGAR_EN_LA_MAC.includes(x.estado) && (x.nombre === null || texto(x.nombre)));
+}
+
 /** Fail-closed: a page whose cards lack a judge or whom they wait for is not drawn. */
 export function erroresDeTarjetas(estado) {
   const e = [];
@@ -121,6 +133,7 @@ export function erroresDeTarjetas(estado) {
     const h = estado.hogares;
     if (!h || !texto(h.nombre) || !Array.isArray(h.personas) || typeof h.legible !== "boolean") return ["hogares:sin-forma"];
     h.personas.forEach((p, i) => { if (!texto(p?.nombre) || !ROLES_DE_HOGAR_APP.includes(p?.rol)) e.push(`hogares#${i}:sin-forma`); });
+    if (h.mac !== undefined && errorDeLaMac(h.mac)) e.push("hogares:mac-sin-forma");
   }
   return e;
 }

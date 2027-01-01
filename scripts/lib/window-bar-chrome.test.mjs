@@ -1,9 +1,10 @@
 // tanda: lenta
 // It opens Chrome through tests/herramientas/chrome-frames.mjs, which scripts/lib/tandas.mjs cannot see in this text.
-// The Mac window's top bar at every width, in headless Chrome. The ask: «finco», the version, its update control, the
-// sections, «Ocultar montos» and «apagar la app» never draw on top of one another or past the window's edge at any
-// width from 1440 px down to 320 px; the sections shrink, move or scroll instead. All synthetic: the board of the
-// `tests/fixtures/tablero-hogar` home in a temp dir, as the window shows it, and invented people.
+// The Mac window's top bar at every width, in headless Chrome. The ask: «finco», the household's name, the version, its
+// update control, the sections, «Ocultar montos» and «apagar la app» never draw on top of one another or past the
+// window's edge at any width from 1440 px down to 320 px; the sections shrink, move or scroll instead. All synthetic: the
+// board of the `tests/fixtures/tablero-hogar` home in a temp dir, as the window shows it, invented people, and an
+// invented Mac-level list of households for the name.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -15,8 +16,9 @@ import { frameReports } from "../../tests/herramientas/chrome-frames.mjs";
 import { inTheWindow } from "../../tests/herramientas/stop-below-the-bar.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { conControlDeMontos, controlDeMontos } from "./app-local/montos-ocultos.mjs";
-import { controlDeActualizar, conVersionEnCabeza, pagina, versionDeCabeza } from "./app-local/pantallas/marco.mjs";
+import { conHogarEnCabeza, controlDeActualizar, conVersionEnCabeza, pagina, versionDeCabeza } from "./app-local/pantallas/marco.mjs";
 import { caraEnLaMac } from "./app-local/pantallas/quien.mjs";
+import { registrarInstalacion } from "./instalaciones-hogar.mjs";
 
 // The widths the ask names, the edges of the bar's media queries around them, and the narrowest window.
 const WIDTHS = [1440, 1280, 1200, 1150, 1149, 1100, 1024, 1001, 1000, 950, 949, 900, 800, 761, 760, 600, 481, 480, 320];
@@ -28,6 +30,8 @@ const INSTALLED = { estado: "instalada", version: "v1.12.3", desde: "2026-11-20"
 const EDITED = { estado: "adelantada", version: "v1.12.3", cambios: 12, sucio: true };
 const CAPTAIN = { persona: "titular", nombre: "Capitán sintético", rol: "capitan" };
 const PARTNER = { persona: "pareja", nombre: "Pareja sintética", rol: "escritura" };
+// An invented household name long enough that the bar must cut it wherever the row runs short.
+const LONG_NAME = "Casa de mis padres y mis hermanos";
 
 const CHIP = /<a class="version"[^>]*>[\s\S]*?<\/a>/;
 const CONTROL = /<a class="actualizar[^"]*"[^>]*>[\s\S]*?<\/a>/;
@@ -45,7 +49,7 @@ const withOffer = (page) => {
 const PROBE = `<script>addEventListener("load", () => {
   const bar = document.querySelector(".cabeza");
   const nav = bar.querySelector("nav");
-  const pick = ".cabeza>a.marca,.cabeza>a.version,.cabeza>a.actualizar,.cabeza a.destino,.cabeza form.montos button,.cabeza form[action='${RUTAS.apagar}'] button";
+  const pick = ".cabeza>a.marca,.cabeza>a.hogar-cabeza,.cabeza>a.version,.cabeza>a.actualizar,.cabeza a.destino,.cabeza form.montos button,.cabeza form[action='${RUTAS.apagar}'] button";
   const items = [...document.querySelectorAll(pick)].filter((e) => e.getClientRects().length).map((e) => {
     const r = e.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -133,9 +137,32 @@ test("the window's bar never overlaps or spills after «¿Quién eres?», for th
   });
 });
 
-test("a bar with no sections, a shared book's, keeps one row at every width", async (t) => {
+test("a bar with no sections, a shared book's, never overlaps or spills with the household's name", async (t) => {
   const page = pagina({ titulo: "Tus tarjetas", encabezado: "Tus tarjetas", cuerpo: "<p>Sin tarjetas.</p>", soloTarjetas: true });
-  const drawn = conControlDeMontos(conVersionEnCabeza(page, INSTALLED), controlDeMontos({ oculto: false, volver: RUTAS.tarjetas, enBarra: true }));
+  // The window names every household, a shared book too, as the dispatch composes it (conHogarEnCabeza).
+  const drawn = conHogarEnCabeza(conControlDeMontos(conVersionEnCabeza(page, INSTALLED), controlDeMontos({ oculto: false, volver: RUTAS.tarjetas, enBarra: true })), LONG_NAME);
   assert.doesNotMatch(drawn, /class="destino"/, "the bar has no sections");
+  assert.match(drawn, /<a class="hogar-cabeza"/, "the bar names the household");
   await assertTheBarFits(t, "a shared book", inTheWindow(drawn));
+});
+
+test("the window's bar never overlaps or spills with the household's name, with or without «Ocultar montos» and after «¿Quién eres?»", async (t) => {
+  await conHogar(async ({ dir, rutas, app }) => {
+    const mac = mkdtempSync(join(tmpdir(), "barra-ventana-mac-"));
+    dirs.push(mac);
+    process.env.FC_LISTA_INSTALACIONES = join(mac, "lista", "instalaciones.json");
+    process.env.FC_CANDADOS_RAIZ = join(mac, "candados");
+    try {
+      registrarInstalacion(process.env.FC_LISTA_INSTALACIONES, { carpeta: dir, nombre: LONG_NAME, fila: 1 });
+      const page = board(app, dir, rutas);
+      assert.match(page, /<a class="hogar-cabeza"/, "the bar names the household");
+      await assertTheBarFits(t, "the name with edited code", inTheWindow(withChip(page, EDITED)));
+      await assertTheBarFits(t, "the name without «Ocultar montos»", inTheWindow(withChip(board(app, dir, rutas, { montos: false }), INSTALLED)));
+      await assertTheBarFits(t, "the name and the captain", inTheWindow(caraEnLaMac(withChip(page, INSTALLED), CAPTAIN)));
+      await assertTheBarFits(t, "the name, edited code and the captain", inTheWindow(caraEnLaMac(withChip(page, EDITED), CAPTAIN)));
+    } finally {
+      delete process.env.FC_LISTA_INSTALACIONES;
+      delete process.env.FC_CANDADOS_RAIZ;
+    }
+  });
 });

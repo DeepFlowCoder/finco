@@ -74,6 +74,9 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     let datos: URL?
     /// A window without a relaunch target stays open after a package change.
     let ejecutable: URL?
+    /// `hogares` answers where another household of this Mac opens and puts a version into the others after this one.
+    /// Without it the window neither switches households nor updates the others.
+    let hogares: URL?
     /// An export or the reading of a source is under way: another is not started on top of it.
     var trabajandoDatos = false
     /// Lo que la ventana anterior dejó dicho al relanzarse tras un cambio de versión: se dice al abrir y se
@@ -134,6 +137,10 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         self.terminar()
     }
 
+    /// After this household's server stopped: leaves the other household's window launched for when this one quits.
+    /// The harness replaces it to observe the switch without quitting.
+    var abrirOtroHogar: (Hogares.Destino) -> Bool = { d in Hogares.abrirAlSalir(d, pid: getpid()) }
+
     /// Una pregunta de dos botones como hoja de la ventana (el primero confirma). El arnés la reemplaza.
     lazy var preguntar: (String, String, String, @escaping (Bool) -> Void) -> Void = { [unowned self] titulo, texto, boton, respuesta in
         self.frente()
@@ -145,7 +152,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     // `plazoEntrada`: `app.sh` waits 10 s for the entry and, if it does not appear, never prints it later; waiting longer
     // only leaves a blank window before the notice. The 2 s more cover the shell's start. It counts from the start, or from
     // the moment the household is open (`linea`).
-    init(servidor: URL, apagar: URL, ofertas: URL? = nil, cambiar: URL? = nil, datos: URL? = nil, ejecutable: URL? = nil,
+    init(servidor: URL, apagar: URL, ofertas: URL? = nil, cambiar: URL? = nil, datos: URL? = nil, ejecutable: URL? = nil, hogares: URL? = nil,
          trasCambio: String? = nil, plazoEntrada: TimeInterval = 12, nombreMarco: String = "finco", mostrar: Bool = true, almacenEfimero: Bool = false) {
         self.servidor = servidor
         self.apagar = apagar
@@ -153,6 +160,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         self.cambiar = cambiar
         self.datos = datos
         self.ejecutable = ejecutable
+        self.hogares = hogares
         self.trasCambio = trasCambio
         self.primeraRuta = trasCambio == nil ? nil : Destino.novedades
         self.plazoEntrada = plazoEntrada
@@ -608,6 +616,39 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         case .importar: importarDatos()
         case .borrarcopia: borrarCopiaAnterior()
         case .contador: if let p = enlace.flatMap(Datos.pedidoDeContador) { paqueteParaContador(p) }
+        case .cambiarhogar: if let f = enlace.flatMap(Hogares.fila) { cambiarDeHogar(f) }
+        }
+    }
+
+    /// «Abrir» in «Tus hogares»: asks the package where that household lives, stops this household's server, leaves the other
+    /// household's window launched for when this one quits, and quits. A step that fails leaves this household open.
+    func cambiarDeHogar(_ fila: Int) {
+        guard let hogares = hogares, !cambiandoVersion, !cierreDeImportacionPendiente else { return }
+        cambiandoVersion = true
+        let aqui = ultima
+        let quedarse: (String) -> Void = { [weak self] texto in
+            guard let s = self else { return }
+            s.cambiandoVersion = false
+            s.reabrir(volverA: aqui)
+            s.avisar(texto)
+        }
+        DispatchQueue.global().async { [weak self] in
+            guard let s = self else { return }
+            let (destino, motivo) = Hogares.leerDestino(Ventana.correr(hogares, ["destino", String(fila)]).1)
+            guard let d = destino else {
+                DispatchQueue.main.async { s.cambiandoVersion = false; s.avisar(Hogares.fraseDeDestino(motivo)) }
+                return
+            }
+            DispatchQueue.main.async {
+                s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "Abriendo \(d.nombre.map { "«\($0)»" } ?? "tu otro hogar")…",
+                                                           detalle: "Este hogar se cierra y el otro se abre en una ventana nueva. Los avisos y el teléfono de cada hogar siguen como estaban."), baseURL: nil)
+            }
+            guard s.apagarServidor() else { DispatchQueue.main.async { quedarse("No pude cerrar este hogar, así que sigues en él.") }; return }
+            DispatchQueue.main.async {
+                guard s.abrirOtroHogar(d) else { quedarse("No pude abrir el otro hogar, así que sigues en este."); return }
+                s.cambiandoVersion = false
+                s.terminar()
+            }
         }
     }
 
@@ -736,7 +777,17 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
                 return
             }
             let (salio, codigo) = s.correrCambio(cambiar, args)
-            let texto = Versiones.desenlace(volver: volver, version: version, actual: antes, salio: salio, codigo: codigo)
+            var texto = Versiones.desenlace(volver: volver, version: version, actual: antes, salio: salio, codigo: codigo)
+            // Each other household of this Mac gets the same version in turn, through its own package, whatever happened here:
+            // a rehearsal that fails in one says so and keeps that household's version. «Volver» stays each household's own.
+            if !volver, let version = version, let hogares = s.hogares {
+                DispatchQueue.main.async {
+                    s.web.loadHTMLString(Versiones.paginaOcupada(titulo: "Instalando \(version) en tus otros hogares…",
+                                                               detalle: "Cada hogar hace su propia prueba previa y guarda su punto de restauración. Puede pedirte la huella de cada uno; no cierres finco."), baseURL: nil)
+                }
+                let demas = Hogares.desenlaceEnLosDemas(Ventana.correr(hogares, ["actualizar", version]).1, version: version)
+                if !demas.isEmpty { texto += " " + demas }
+            }
             guard salio == 0 else {
                 DispatchQueue.main.async { s.terminarCambio(texto, destino) }
                 return

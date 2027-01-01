@@ -15,6 +15,7 @@ import { basename, join } from "node:path";
 import { codigoNuevo, codigoParaMostrar, normalizarCodigo } from "./volumen-codigo.mjs";
 import { crearLlave, desenvolverSecreto, envolverSecreto, falloVolumen } from "./volumen-llave.mjs";
 import { conCerrojo, estaMontado, imagenEnPunto, leerEstadoVolumen, rutasDelVolumen } from "./volumen-estado.mjs";
+import { razonDeApertura } from "./hogares-mac.mjs";
 
 export { falloVolumen };
 
@@ -145,7 +146,7 @@ export function abrirSiHaceFalta(options) {
  * `alEmpezar` runs once, before the lock and the touch: from there the open can take as long as a close in progress and
  * the person's touch.
  */
-export function abrirVolumen({ raiz, sinInteraccion = false, razon, punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = identidadFresca, opcionesLlave = {}, alEmpezar = () => {} }) {
+export function abrirVolumen({ raiz, sinInteraccion = false, razon = razonDeApertura(raiz), punto, ejecutar = ejecutarProceso, montado = estaMontado, identidad = identidadFresca, opcionesLlave = {}, alEmpezar = () => {} }) {
   const r = rutasDelVolumen(raiz);
   punto ??= r.punto;
   if (leerEstadoVolumen(raiz) === null) throw falloVolumen("volumen-no-configurado", "Esta instalación no tiene un volumen cifrado.");

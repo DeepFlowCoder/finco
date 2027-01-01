@@ -15,7 +15,7 @@ func programa(_ nombre: String) -> URL {
 }
 let ventana = Ventana(servidor: programa("servidor"), apagar: programa("apagar"),
                       ofertas: programa("ofertas"), cambiar: programa("cambiar"),
-                      datos: programa("datos"), ejecutable: yo, trasCambio: trasCambio,
+                      datos: programa("datos"), ejecutable: yo, hogares: programa("hogares"), trasCambio: trasCambio,
                       mostrar: !oculta)
 app.delegate = ventana
 app.setActivationPolicy(oculta ? .accessory : .regular)

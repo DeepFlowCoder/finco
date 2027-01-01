@@ -30,6 +30,9 @@ export const FILAS_DE_HOGAR = Object.freeze([
 export const FILA_POR_OMISION = FILAS_DE_HOGAR[0];
 const MAXIMO_NOMBRE = 40;
 
+/** What a household may be called in the list: what the person sees, so it is short and holds no control character. */
+export const nombreDeHogarValido = (n) => typeof n === "string" && Boolean(n.trim()) && n.length <= MAXIMO_NOMBRE && !/[\u0000-\u001f]/.test(n);
+
 export const filaNumero = (n) => FILAS_DE_HOGAR.find((f) => f.fila === n) ?? null;
 
 const fallo = (motivo) => Object.assign(new Error(motivo), { motivo });
@@ -84,7 +87,7 @@ function validarLista(lista) {
     const claves = e && typeof e === "object" ? Object.keys(e).sort().join() : "";
     if (claves !== "carpeta,fila,nombre") { motivos.push("entrada-invalida"); continue; }
     if (typeof e.carpeta !== "string" || !isAbsolute(e.carpeta) || resolve(e.carpeta) !== e.carpeta || fisica(e.carpeta) !== e.carpeta) motivos.push("carpeta-invalida");
-    if (typeof e.nombre !== "string" || !e.nombre.trim() || e.nombre.length > MAXIMO_NOMBRE || /[\u0000-\u001f]/.test(e.nombre)) motivos.push("nombre-invalido");
+    if (!nombreDeHogarValido(e.nombre)) motivos.push("nombre-invalido");
     if (!filaNumero(e.fila)) motivos.push("fila-desconocida");
     else if (vistas.has(e.fila)) motivos.push("fila-repetida");
     vistas.add(e.fila);
@@ -117,6 +120,9 @@ function leerLista(ruta) {
   exigirCustodia(ruta, lista);
   return lista;
 }
+
+/** The entries of the list, `{carpeta, fila, nombre}` each, refused as `leerLista` refuses. Names and rows only: no household data. */
+export const instalacionesDeLaMac = ({ ruta = rutaDeLaLista() } = {}) => leerLista(ruta);
 
 /** Saves the list as 0600 in a 0700 folder, through a temporary name, and reads it back. Holds names and rows only. */
 function guardarLista(ruta, lista) {

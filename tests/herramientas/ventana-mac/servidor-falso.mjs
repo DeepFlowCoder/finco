@@ -40,6 +40,12 @@ const APARATOS = pagina("Aparatos", `
   <a id="esquema" href="finco-ventana:copiar?u=${encodeURIComponent("javascript:alert(1)")}">esquema</a>
   <iframe id="marco" src="/marco-copiar"></iframe>`);
 
+// «Tus hogares» with «Abrir» for a household that opens (row 2) and one still being made (row 1), and a row out of range.
+const HOGARES = pagina("Hogares", `
+  <a id="abrir-2" href="finco-ventana:cambiarhogar?fila=2">abrir Casa padres sint</a>
+  <a id="abrir-1" href="finco-ventana:cambiarhogar?fila=1">abrir un hogar sin terminar</a>
+  <a id="abrir-x" href="finco-ventana:cambiarhogar?fila=12">abrir una fila que no existe</a>`);
+
 // «Tu registro» with the «Tus datos» links, the accountant's package (and one link the window must not read); the frame
 // tries the same request without being the main page.
 const REGISTRO = pagina("Registro", `
@@ -63,6 +69,7 @@ http.createServer((req, res) => {
   if (ruta === "/novedades") return html(NOVEDADES);
   if (ruta === "/aparatos") return html(APARATOS);
   if (ruta === "/registro") return html(REGISTRO);
+  if (ruta === "/hogares") return html(HOGARES);
   if (Object.hasOwn(TIPO_DE_LA_PAGINA, ruta)) {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-finco-hogar": TIPO_DE_LA_PAGINA[ruta] });
     return res.end(pagina(ruta, `<p>${ruta}</p>`));

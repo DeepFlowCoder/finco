@@ -7,7 +7,7 @@ import { RUTAS } from "../contrato.mjs";
 import { leerElLibro, simularActo, guardarActo as guardarEnElLibro, leerLaCaja } from "../../acciones/libro.mjs";
 import { tarjetasDelLibro, saldosDelLibro, resumenDelMes, hechasDelLibro, actoDeCampos, confirmacionDe, correccionSinRecibo, vistosDe, idDeVisto, genteDelLibro, fondoDelLibro, quienSoy, dinero } from "../libro-tarjetas.mjs";
 import { leerLineaDelLibro, destinoEnElServidor, centavosDeMonto } from "../libro-linea.mjs";
-import { personasDelHogar, nombreDelHogar, rolDePeticion, personaDePeticion, hechasDelHogar, anotarResuelta } from "../hogar-de-tarjetas.mjs";
+import { personasDelHogar, nombreEnEstaPuerta, rolDePeticion, personaDePeticion, hechasDelHogar, anotarResuelta } from "../hogar-de-tarjetas.mjs";
 import { HTML, base, dibujar, glosa, codigoDe } from "./comun.mjs";
 import { verTusDatos } from "./registro.mjs";
 import { conBarraDelLibro } from "../pantallas/marco.mjs";
@@ -89,7 +89,7 @@ function paginaDelLibro(ctx, hoy, { hoja = "tarjetas", consulta = {}, acuse = nu
   if (!l.ok) return dibujar(base("rechazo", { titulo: "No se pudo abrir el libro de este hogar", huecos: [huecoDe(l.motivo)] }), l.motivo === "escritura-en-curso" ? 409 : 500);
   const { estado, historial } = l;
   const { personas } = personasDelHogar(ctx);
-  const persona = personaDePeticion(ctx), rol = rolDePeticion(ctx, { personas }), hogar = nombreDelHogar(personas), via = "app";
+  const persona = personaDePeticion(ctx), rol = rolDePeticion(ctx, { personas }), hogar = nombreEnEstaPuerta(ctx, personas), via = "app";
   const diario = hechasDelHogar(ctx);
   const hechas = hechasDelLibro({ estado, historial, diario, lista: personas });
   const { yo } = quienSoy(estado, persona);
@@ -197,7 +197,7 @@ function anotarDeLaCaja(_ins, { archivos, ctx, hoy }) {
   const linea = leerLineaDelLibro(caja.texto, gente, yo?.id ?? null, fondo);
   if (linea.tipo !== "gasto") {
     const { personas } = personasDelHogar(ctx);
-    const dicho = destinoEnElServidor(linea, { hogar: nombreDelHogar(personas), personas: gente, conRecibo: false, fondo });
+    const dicho = destinoEnElServidor(linea, { hogar: nombreEnEstaPuerta(ctx, personas), personas: gente, conRecibo: false, fondo });
     return paginaDelLibro(ctx, hoy, { huecos: [{ clase: "libro-rechazo", glosa: `${dicho} No se guardó nada.` }], texto: caja.texto });
   }
   const acto = { acto: "gasto-anotar", fecha: hoy, concepto: linea.concepto, categoria: "sin-categoria", centavos: linea.centavos, pagador_id: linea.pagador_id,

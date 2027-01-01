@@ -123,7 +123,7 @@ cp instalador/preparar.sh instalador/fonts.conf "$RES/"
 
 # ── la ventana, sus programas, el icono y el Info.plist ────────────────────────────────
 swiftc -O -swift-version 5 -target "$CHIP-apple-macos12.0" scripts/ventana-mac/*.swift -o "$CONT/MacOS/finco"
-for p in servidor apagar ofertas cambiar reinstalar datos; do cp "instalador/$p.sh" "$RES/programas/$p"; done
+for p in servidor apagar ofertas cambiar reinstalar datos hogar-nuevo hogares; do cp "instalador/$p.sh" "$RES/programas/$p"; done
 chmod 755 "$CONT"/MacOS/* "$RES"/programas/*
 node scripts/icono-finanzas.mjs --salida "$TMP/maestro.png" >/dev/null
 SET="$TMP/finco.iconset"; mkdir -p "$SET"

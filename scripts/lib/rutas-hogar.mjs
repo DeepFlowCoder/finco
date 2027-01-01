@@ -78,6 +78,8 @@ export const CLASES_POR_RUTA = Object.freeze({
   // The phone's entry page and the household's people: reads. Each act a card offers keeps the class of the route it runs.
   [`GET ${RUTAS.tarjetas}`]: "lectura",
   [`GET ${RUTAS.hogares}`]: "lectura",
+  // A new household on this Mac: its folder, its row on the Mac's list and the Terminal that shows its recovery code.
+  [`POST ${RUTAS.hogaresCrear}`]: "solo-mac",
   // The message box answers a line of text and writes nothing itself: an expense is handed on (307) to `/anotar/linea`, a PDF goes
   // through `/estados/recibir`; each keeps the class it already had.
   [`POST ${RUTAS.tarjetasMensaje}`]: "lectura",

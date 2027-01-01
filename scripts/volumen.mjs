@@ -15,47 +15,24 @@
 // The household of another installation (tests) is named by `FC_HOGAR_RAIZ`, as in `hogar-unidad.mjs`.
 import { closeSync, openSync, writeFileSync, rmSync, writeSync, lstatSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgsCLI } from "./lib/cli-args.mjs";
 import { exigirLibroDelArbol } from "./lib/confinamiento.mjs";
-import { escribirEnPantalla } from "./lib/pantalla.mjs";
 import { pendientesDe } from "./lib/hogar-cerrado.mjs";
 import { LINEAS_DE_APERTURA, abrirSiHaceFalta, abrirVolumen, cerrarVolumen, crearVolumen, estadoDelVolumen, falloVolumen, recuperarVolumen } from "./lib/volumen-hogar.mjs";
 import { iniciarGuardia, vigilarVolumen } from "./lib/volumen-guardia.mjs";
 import { binarioLlave } from "./lib/volumen-llave.mjs";
 import { marcarUso, rutasDelVolumen } from "./lib/volumen-estado.mjs";
 import { repetirPendientes } from "./lib/volumen-repetir.mjs";
+import { PREGUNTA_DEL_CODIGO, leerDeLaTerminal, mostrarCodigo } from "./lib/volumen-terminal.mjs";
 
 const AQUI = fileURLToPath(import.meta.url);
 const BANDERAS = new Set(["tamano", "si-hace-falta", "sin-interaccion", "al-dormir"]);
 const args = parseArgsCLI("volumen", process.argv.slice(2), new Set(["si-hace-falta", "sin-interaccion", "al-dormir"]), BANDERAS);
 const raiz = process.env.FC_HOGAR_RAIZ ? resolve(process.env.FC_HOGAR_RAIZ) : join(dirname(AQUI), "..");
 const [sub, ...resto] = args._;
-
-/** One line typed on the controlling terminal. The code is typed there and nowhere else: no pipe, no argument, no variable. */
-function leerDeLaTerminal(pregunta) {
-  let fd;
-  try { fd = openSync("/dev/tty", "r+"); } catch { throw falloVolumen("volumen-sin-terminal", "Esto se hace desde tu terminal: el código sólo se muestra y se teclea ahí."); }
-  try {
-    writeSync(fd, pregunta);
-    // The child owns echo restoration, including signals received while Node waits synchronously for the line.
-    const script = `saved=$(/bin/stty -g) && [ -n "$saved" ] || exit 1
-trap '/bin/stty "$saved" || exit 1' EXIT
-trap 'exit 1' HUP INT TERM
-/bin/stty -echo && IFS= read -r code || exit 1
-printf '%s' "$code"`;
-    const r = spawnSync("/bin/bash", ["-c", script], { stdio: [fd, "pipe", fd], maxBuffer: 4096 });
-    if (r.status !== 0) throw falloVolumen("volumen-sin-terminal", "No pude leer el código sin mostrarlo en tu terminal.");
-    try { return r.stdout.toString(); } finally { r.stdout.fill(0); }
-  } finally { writeSync(fd, "\n"); closeSync(fd); }
-}
-
-function mostrarCodigo(texto) {
-  const r = escribirEnPantalla(`\nTu código de recuperación (guárdalo donde no se pierda; no vuelve a mostrarse):\n\n    ${texto}\n`);
-  if (!r.ok) throw falloVolumen("volumen-sin-terminal", "Esto se hace desde tu terminal: el código sólo se muestra y se teclea ahí.");
-}
 
 /** After an opening: the guardian that closes it, the «in use» marker, and the jobs that came due while it was closed. */
 function vigilar() {
@@ -108,7 +85,7 @@ try {
     const e = estadoDelVolumen(raiz);
     console.log(!e.configurado ? "volumen: no hay uno en esta instalación" : e.abierto ? "volumen: abierto" : "volumen: cerrado");
   } else if (sub === "crear" && !resto.length) {
-    crearVolumen({ raiz, tamano: args.tamano, mostrarCodigo, pedirCodigo: () => leerDeLaTerminal("Teclea el código para confirmar que lo guardaste: ") });
+    crearVolumen({ raiz, tamano: args.tamano, mostrarCodigo, pedirCodigo: () => leerDeLaTerminal(PREGUNTA_DEL_CODIGO) });
     console.log("volumen: creado. Aún no guarda tu hogar: mover tus datos adentro es un paso aparte.");
   } else if (sub === "abrir" && !resto.length) {
     // A volume that was created but not made active (nothing moved into it yet) does not own the household: the launch

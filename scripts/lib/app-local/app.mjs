@@ -28,7 +28,8 @@ import { RUTAS, RUTAS_RETIRADAS } from "./contrato.mjs";
 import { leerInsumos } from "./insumos.mjs";
 import { GLOSAS_DE_ACCION } from "../acciones/comun.mjs";
 import { conEscritura, textoDeConflicto, recursosDeApp } from "../escritura-real.mjs";
-import { MARCA_DE_VERSION, conVersionEnCabeza } from "./pantallas/marco.mjs";
+import { MARCA_DE_VERSION, MARCA_DE_HOGAR, conVersionEnCabeza, conHogarEnCabeza } from "./pantallas/marco.mjs";
+import { nombreEnEstaPuerta, personasDelHogar } from "./hogar-de-tarjetas.mjs";
 import { novedades as actoNovedades } from "../acciones/novedades.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
 import { HTML, base, dibujar, glosa, hueco, rechazo } from "./rutas/comun.mjs";
@@ -45,6 +46,7 @@ import { RUTEO_TABLERO } from "./rutas/tablero.mjs";
 import { RUTEO_TARJETAS } from "./rutas/tarjetas.mjs";
 import { RUTEO_LIBRO, despacharLibro, conBarraDelHogar, esLibroCompartido, inicioDelHogar } from "./rutas/libro.mjs";
 import { tipoDelHogar } from "../acciones/libro.mjs";
+import { RUTEO_HOGARES } from "./rutas/hogares-mac.mjs";
 import { RUTEO_PREPARADOS } from "./rutas/preparados.mjs";
 import { RUTEO_PUENTE } from "./rutas/puente.mjs";
 import { RUTEO_PAGOS } from "./rutas/pagos.mjs";
@@ -83,7 +85,7 @@ export { pedidoDeRefinanciar } from "./rutas/refinanciar.mjs";
 
 
 const RUTAS_SIN_LIBRO = Object.freeze([RUTAS.aparatos, RUTAS.aparatosEmparejar, RUTAS.aparatosEmparejarAtajo, RUTAS.aparatosEncender, RUTAS.atajoEmparejar, RUTAS.aparatosRevocar,
-  RUTAS.aparatosPersona, RUTAS.aparatosRol, RUTAS.hogares,
+  RUTAS.aparatosPersona, RUTAS.aparatosRol, RUTAS.hogares, RUTAS.hogaresCrear,
   RUTAS.manifiesto, RUTAS.icono32, RUTAS.icono180, RUTAS.icono192, RUTAS.icono512]);
 
 const RUTEO = Object.freeze({
@@ -98,6 +100,7 @@ const RUTEO = Object.freeze({
   ...RUTEO_TABLERO,
   ...RUTEO_TARJETAS,
   ...RUTEO_LIBRO,
+  ...RUTEO_HOGARES,
   ...RUTEO_PREPARADOS,
   ...RUTEO_PUENTE,
   ...RUTEO_PAGOS,
@@ -165,7 +168,7 @@ function atender(entrante) {
   const ctx = { ...entrante.ctx, ocultarMontos: montosOcultos(entrante.ctx), tipoDeHogar: tipoDelHogar(entrante.ctx.raiz) };
   const peticion = { ...entrante, ctx };
   const r = ctx.ocultarMontos ? manejarConMontosOcultos(peticion) : manejarConCandado(peticion);
-  const final = (y) => conMontos(conVersion(conBarraDelHogar(y, ctx), ctx), peticion);
+  const final = (y) => conMontos(conVersion(conHogar(conBarraDelHogar(y, ctx), ctx), ctx), peticion);
   // A page that needs launchd answers `{deferred}` from inside the write lock; it is awaited here, once the lock is released.
   const withVersion = (x) => (typeof x?.deferred === "function" ? x.deferred() : Promise.resolve(x)).then(final);
   if (typeof r?.then === "function" || typeof r?.deferred === "function") return typeof r.then === "function" ? r.then(withVersion) : withVersion(r);
@@ -209,6 +212,16 @@ function conVersion(r, ctx) {
   const instalada = ctx?.raiz && ctx.via !== "hogar" ? actoNovedades.instalada({ raiz: ctx.raiz, adelanto: ctx.adelanto }) : null;
   // Reading the cached offer never contacts the release source.
   return { ...r, cuerpo: conVersionEnCabeza(r.cuerpo, instalada, instalada ? actoNovedades.oferta({ raiz: ctx.raiz }) : null) };
+}
+
+/**
+ * The household's name in the Mac window's bar, the way to «Tus hogares»: the name the Mac-level list gives it, or, before it
+ * is listed, the one «Tus tarjetas» says. On the phone (`--hogar`) and with no household folder the mark goes without a trace.
+ */
+function conHogar(r, ctx) {
+  if (typeof r?.cuerpo !== "string" || !r.cuerpo.includes(MARCA_DE_HOGAR)) return r;
+  const nombre = ctx?.raiz && ctx.via !== "hogar" ? nombreEnEstaPuerta(ctx, personasDelHogar(ctx).personas) : null;
+  return { ...r, cuerpo: conHogarEnCabeza(r.cuerpo, nombre) };
 }
 
 function manejarConCandado(peticion) {
@@ -288,7 +301,7 @@ function manejarSinCandado({ metodo, ruta, consulta = {}, cuerpo = {}, archivos 
   // Novedades lee el registro de la versión, las notas trackeadas, el git de la raíz y el log de self-audit (su «Tu instalación»): no abre el libro.
   if (ruta === RUTAS.novedades) return f(null, { ctx, hoy });
   // «Aparatos» y la identidad de la app sólo leen el disco del hogar o bytes fijos: tampoco abren el libro.
-  if (RUTAS_SIN_LIBRO.includes(ruta)) return f(null, { ctx, cuerpo: cuerpo ?? {} });
+  if (RUTAS_SIN_LIBRO.includes(ruta)) return f(null, { ctx, cuerpo: cuerpo ?? {}, consulta: consulta ?? {} });
   // El atajo «Gasto» escribe por el acto de la línea, que abre el libro por su cuenta: no necesita los insumos de una página.
   if (ctx.atajo?.llave && metodo === "POST" && ruta === RUTAS.anotarLinea) return f(null, { ctx, cuerpo: cuerpo ?? {}, hoy });
   const rutasEstados = [RUTAS.estados, RUTAS.estadosRecibirGuardar, RUTAS.estadosSimular, RUTAS.estadosGuardar, RUTAS.estadosOcrSimular, RUTAS.estadosOcrGuardar,

@@ -26,7 +26,7 @@ export const COPIAS_FUERA_DEL_CODIGO = [
   ["instalador/fonts.conf", "Contents/Resources/fonts.conf"],
   ["instalador/git.sh", "Contents/Resources/bin/git"],
   ["instalador/tailscale.sh", "Contents/Resources/bin/tailscale"],
-  ...["servidor", "apagar", "ofertas", "cambiar", "reinstalar", "datos"].map((p) => [`instalador/${p}.sh`, `Contents/Resources/programas/${p}`]),
+  ...["servidor", "apagar", "ofertas", "cambiar", "reinstalar", "datos", "hogar-nuevo", "hogares"].map((p) => [`instalador/${p}.sh`, `Contents/Resources/programas/${p}`]),
 ];
 
 const rechazo = (motivo, ruta) => Object.assign(new Error(ruta ? `${motivo}: ${ruta}` : motivo), { motivo, ruta: ruta ?? null });

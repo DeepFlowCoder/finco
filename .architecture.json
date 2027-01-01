@@ -43,7 +43,7 @@
     {
       "name": "Mac installer",
       "path": "instalador",
-      "about": "Prepare a writable working copy outside the application bundle.",
+      "about": "Prepare a writable working copy outside the application bundle, one per household.",
       "group": "Delivery"
     },
     {
@@ -115,6 +115,11 @@
       "from": "Mac installer",
       "to": "Operations",
       "why": "starts the working copy through the normal launcher"
+    },
+    {
+      "from": "Mac installer",
+      "to": "Runtime",
+      "why": "installs versions, makes a new household and finds the Mac's other households"
     },
     {
       "from": "Operations",

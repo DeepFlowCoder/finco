@@ -1,4 +1,4 @@
-// «Tus tarjetas» and «Tus hogares»: the phone's entry. Both are reads; every act a card offers runs through its own route
+// «Tus tarjetas»: the phone's entry (its «Tus hogares» lives in `hogares-mac.mjs`). A read; every act a card offers runs through its own route
 // (`/decidir/*` for a category, `/pagos/*` for a payment, `/tarjetas/puente/*` for the bridge) and its answer comes back here.
 import { RUTAS } from "../contrato.mjs";
 import { anotar as actoAnotar, MOTIVOS_DE_LINEA } from "../../acciones/anotar.mjs";
@@ -10,7 +10,7 @@ import { ordenarTarjetas, conEspera, conSubidaDePdf, avisoDelTablero, componerHe
 import { tarjetasPreparadas } from "../preparados.mjs";
 import { CARRILES, repartir, rotar, paraElRol, tarjetasDeEstados, tarjetasDeClasificar, cuantasHayEnRatos, avanceDelRato } from "../ratos-libres.mjs";
 import { leerRatos } from "./ratos-libres.mjs";
-import { personasDelHogar, nombreDelHogar, rolDePeticion, personaDePeticion, hechasDelHogar, titularesDe, nombresDeCuentas } from "../hogar-de-tarjetas.mjs";
+import { personasDelHogar, nombreEnEstaPuerta, rolDePeticion, personaDePeticion, hechasDelHogar, titularesDe, nombresDeCuentas } from "../hogar-de-tarjetas.mjs";
 import { base, dibujar, hueco, rechazo } from "./comun.mjs";
 import { cfoDelTelefono } from "./cfo-telefono.mjs";
 import { entradaDeTarjetas, LECTURA_PARA_TARJETAS } from "./por-decidir.mjs";
@@ -93,7 +93,7 @@ function armarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiq
   const avance = carril === "ratos" && rol !== "lectura" ? avanceDelRato({ diario, persona: personaDePeticion(ctx), hoy, quedan: enRatos }) : null;
   return dibujar(base("tarjetas", {
     acuse, huecos,
-    tarjetas: { hogar: nombreDelHogar(personas), rol, vista: consulta.vista === "lista" ? "lista" : "una", indice, abiertas: abiertasDelCarril, hechas,
+    tarjetas: { hogar: nombreEnEstaPuerta(ctx, personas), rol, vista: consulta.vista === "lista" ? "lista" : "una", indice, abiertas: abiertasDelCarril, hechas,
       carril, conteos: { esperan: carriles.esperan.length, ratos: enRatos }, saltadas, avance,
       verHechas: consulta.hechas === "1", simulacion: decidida, etiquetaSim: etiquetada, personasLegibles: legible, lectura, telefono: enTelefono, ...(avisoDelMensaje ? { mensaje: avisoDelMensaje } : {}), cfo, ...(recibidos ? { recibidos } : {}) },
   }), codigo);
@@ -101,11 +101,6 @@ function armarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiq
 
 function verTarjetas(insumos, { consulta, ctx, hoy }) {
   return dibujarTarjetas(ctx, hoy, { consulta: consulta ?? {}, insumos, lectura: true });
-}
-
-function verHogares(_ins, { ctx }) {
-  const { legible, personas } = personasDelHogar(ctx);
-  return dibujar(base("hogares", { hogares: { nombre: nombreDelHogar(personas), legible, personas: personas.map(({ nombre, rol }) => ({ nombre, rol })) } }));
 }
 
 const redirigir = (codigo, destino) => ({ codigo, tipo: "text/html; charset=utf-8", cuerpo: "", cabeceras: { location: destino } });
@@ -139,7 +134,6 @@ const verJs = () => ({ codigo: 200, tipo: "text/javascript; charset=utf-8", cuer
 
 export const RUTEO_TARJETAS = Object.freeze({
   [`GET ${RUTAS.tarjetas}`]: verTarjetas,
-  [`GET ${RUTAS.hogares}`]: verHogares,
   [`POST ${RUTAS.tarjetasMensaje}`]: manejarMensaje,
   [`GET ${RUTAS.tarjetasJs}`]: verJs,
 });

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Sólo el capitán ejecuta --notificar. Pruebas: generador puro y plantilla, jamás el efecto.
-import { execFileSync } from 'node:child_process';
 import { parseArgsCLI } from './lib/cli-args.mjs';
 import { leerModeloPagos } from './lib/pagos-disco.mjs';
 import { hoyLocal } from './lib/fecha-local.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { textosDeAviso, textoDeAvisoSeguro, esLunes } from './lib/avisos.mjs';
+import { textosDeAviso, esLunes } from './lib/avisos.mjs';
+import { avisarEnLaMac } from './lib/aviso-mac.mjs';
 import { semana } from './lib/acciones/semana.mjs';
 import { abiertos } from './lib/asuntos-cfo.mjs';
 import { RUTA_LOCAL } from './lib/categorizacion-local.mjs';
@@ -40,9 +40,6 @@ if (esLunes(hoy)) {
 }
 const textos = textosDeAviso(modelo, { dias, cfo });
 if (a.notificar) {
-  for (const texto of textos) {
-    // Argumento, jamás interpolación en AppleScript; segunda compuerta en el punto de salida.
-    execFileSync('osascript', ['-e', 'on run argv\ndisplay notification (item 1 of argv) with title "finco"\nend run', textoDeAvisoSeguro(texto)], { stdio: 'ignore', timeout: 10000 });
-  }
+  for (const texto of textos) avisarEnLaMac(texto, RAIZ);
 }
 console.log(`avisos: ${textos.length} aviso(s)${a.notificar ? ' enviados' : ' previstos; sin notificar'}`);

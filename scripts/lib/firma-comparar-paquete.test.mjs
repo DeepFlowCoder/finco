@@ -124,7 +124,7 @@ function copiasDeEmpaquetar(texto) {
   for (const l of texto.split("\n")) {
     let m = /^\s*cp ((?:instalador\/\S+ )+)"\$RES\/(\S*)"/.exec(l);
     if (m) for (const g of m[1].trim().split(" ")) salida.push([g, `Contents/Resources/${m[2]}${m[2] === "" || m[2].endsWith("/") ? g.split("/").pop() : ""}`]);
-    m = /for p in ([a-z ]+); do cp "instalador\/\$p\.sh" "\$RES\/programas\/\$p"/.exec(l);
+    m = /for p in ([a-z -]+); do cp "instalador\/\$p\.sh" "\$RES\/programas\/\$p"/.exec(l);
     if (m) for (const p of m[1].trim().split(" ")) salida.push([`instalador/${p}.sh`, `Contents/Resources/programas/${p}`]);
     if (!m && /instalador\//.test(l) && !/^\s*#/.test(l) && !l.includes("LEEME.md") && !salida.some(([g]) => l.includes(g))) throw new Error(`a line that names instalador/ in a form this reader does not know: ${l.trim()}`);
   }

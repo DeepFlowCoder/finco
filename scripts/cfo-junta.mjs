@@ -3,10 +3,10 @@
 //   correr    run a meeting with the same launcher as «Tu CFO»; keep only the latest in data/asesor/
 //   estado    la última junta guardada: fecha, si salió y sobres; nunca el texto
 // Lo instala y quita el capitán con `sh ops/cfo-junta.sh`. Salida LEAK-SAFE: conteos y motivos en kebab.
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgsCLI } from './lib/cli-args.mjs';
-import { AVISO_JUNTA_LISTA, textoDeAvisoSeguro } from './lib/avisos.mjs';
+import { AVISO_JUNTA_LISTA } from './lib/avisos.mjs';
+import { avisarEnLaMac } from './lib/aviso-mac.mjs';
 import { RAIZ_DEL_ARBOL } from './lib/confinamiento.mjs';
 import { DIR_BITACORA_DEFAULT } from './lib/asesor/bitacora-disco.mjs';
 import { leerJunta } from './lib/asesor/junta-guardada.mjs';
@@ -34,7 +34,7 @@ if (sub === 'correr') {
   console.log(`cfo-junta: ${r.ok ? 'junta lista' : `no salió [${r.motivo}]`}; ${countText(g.sobres)}${g.herramientas === null ? '' : `: ${g.herramientas.join(' ') || 'ninguna herramienta'}`}`);
   // Sólo el capitán instala el agente que pasa --notificar; las pruebas jamás disparan el efecto.
   if (a.notificar && r.ok) {
-    try { execFileSync('osascript', ['-e', 'on run argv\ndisplay notification (item 1 of argv) with title "finco"\nend run', textoDeAvisoSeguro(AVISO_JUNTA_LISTA)], { stdio: 'ignore', timeout: 10000 }); } catch { /* el aviso no deshace la junta */ }
+    try { avisarEnLaMac(AVISO_JUNTA_LISTA, RAIZ_DEL_ARBOL); } catch { /* el aviso no deshace la junta */ }
   }
   if (!r.ok) process.exit(1);
 } else if (sub === 'estado') {

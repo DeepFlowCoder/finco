@@ -154,6 +154,7 @@ Categories: **S** spoofing, **T** tampering, **R** repudiation, **I** informatio
 | T | A dragged-in app is adopted as installed without a signature. | The signed path is the only path the window offers. | Open. Tampering in this door. |
 | T | An install mixes files from an earlier, interrupted attempt into the new package. | The package is checked by its own manifest (`scripts/lib/app-code-manifest.mjs`). | Open. Tampering in this door. |
 | I | The personal folder and its rules file are readable by other accounts. | The household data folders are 0700 after start. | Open. Information disclosure in this door, metadata only. |
+| T | One household's install, rehearsal or «Volver» changes another household's code on the same Mac. | A household made by «Crear otro hogar» runs from its own finco.app inside its folder, which opens only that folder, and the finco.app in Aplicaciones refuses a folder that holds its own; each household installs a version with its own rehearsal and restore point (`instalador/preparar.sh`, `scripts/lib/hogares-version.mjs`). | Low. |
 | D | A downgrade or a replay of an older signed release. | Install refuses an equal or lower version, and the version is inside the signed message (`scripts/lib/actualizar-paquete.mjs`). | Low. |
 | R | None found. | Not applicable. | None. |
 
@@ -167,6 +168,7 @@ Categories: **S** spoofing, **T** tampering, **R** repudiation, **I** informatio
 | I | Exports and command output are readable by other accounts. | Ledger and session files are 0600 in 0700 folders (`scripts/lib/permisos-hogar.mjs`, `scripts/lib/sesiones-disco.mjs`). | Open. Information disclosure in this door, to another account that can enter the folder. Accepted scope. |
 | I | Session values and keys are stored in the clear. | Only hashes are stored, in 0600 files, read with no-follow flags (`scripts/lib/sesiones-disco.mjs`). | Low. |
 | I | The ledger's journal files are readable. | The ledger and its sidecars are 0600 (`scripts/lib/permisos-hogar.mjs`). | Low. |
+| I | A new shared book's people wait on disk between the window and the Terminal. | The request is 0600 in a 0700 private temporary folder, removed once the Terminal reads it or when the Terminal does not open (`scripts/lib/hogar-nuevo.mjs`). | Low. If the Terminal opens but never runs it, the names stay in the account's temporary folder until it is cleaned. |
 | D | A full disk halts a write in progress. | The upload judge keeps 256 MiB free (`scripts/lib/recepcion-pdf.mjs`). | Open. Denial of service in this door, for writes that do not check free space. |
 | E | None found in this door. | Not applicable. | None. |
 | R | None found. | Not applicable. | None. |
