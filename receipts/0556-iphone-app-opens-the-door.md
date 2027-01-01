@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 7505446 e385e84 c2f9781 d900b25 fb2cfb8 d8e146e 557c607 cabd1be 8988819 eb3e740 a27461a 9654ad4 ce7155a 48b133a 468fde7 bc91f09 0bfd521 0bc064f df16525 afedf9f 4a1ef84 1fc731d 6bbe0a5 1eaef78 4803543 8c2369e b6a5a78 5193bf0 6232ace c2de4cb eaa0be1 bbd8f2b de62247 c7dd37a 313a6e4 85f9323 332e4d6 94308b4 c9d0391 1af39e2 7133734 f85933d 0936028 b7ceae8 b4d2d04 1d95794 e69499a f988544 5925c3e 00e49dd 806f144 ecc7463 63cb2fe f27335e f141666 5b29055 ec5cd5d 4f41ae2 de3ffcf 027ed0d 9513585 1683e19 a8999b5 1818530 94f993d 1834dec 3b880f9 9f60ad9 34a47db cbb7c78 9c51ed7
+code_sha: 7505446 e385e84 c2f9781 d900b25 fb2cfb8 d8e146e 557c607 cabd1be 8988819 eb3e740 a27461a 9654ad4 ce7155a 48b133a 468fde7 bc91f09 0bfd521 0bc064f df16525 afedf9f 4a1ef84 1fc731d 6bbe0a5 1eaef78 4803543 8c2369e b6a5a78 5193bf0 6232ace c2de4cb eaa0be1 bbd8f2b de62247 c7dd37a 313a6e4 85f9323 332e4d6 94308b4 c9d0391 1af39e2 7133734 f85933d 0936028 b7ceae8 b4d2d04 1d95794 e69499a f988544 5925c3e 00e49dd 806f144 ecc7463 63cb2fe f27335e f141666 5b29055 ec5cd5d 4f41ae2 de3ffcf 027ed0d 9513585 1683e19 a8999b5 1818530 94f993d 1834dec 3b880f9 9f60ad9 34a47db cbb7c78 9c51ed7 94e859f 0892985 1978184 d07d7ad
 verifier: code
 ---
 
@@ -315,10 +315,14 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   under it. The seventh run's shows the same. 9f60ad9 has `test10ASessionThisIPhoneCannotKeep` compare the notices'
   band before and after that scroll, and 34a47db puts the system background under the tint.
 - An independent audit of the whole change by a second model found that a lock whose Keychain item no longer opens,
-  as a new Face ID enrolment may leave it, had no way out: its only control was «Abrir con Face ID», and iOS keeps
-  the item when the app is deleted. cbb7c78 has `test03AReadRefusedAfterFaceID` expect «Emparejar este iPhone otra
+  as a new Face ID enrolment may leave it, had no way out: its only control was «Abrir con Face ID», and the item
+  may outlive deleting the app. cbb7c78 has `test03AReadRefusedAfterFaceID` expect «Emparejar este iPhone otra
   vez» on the refused lock, and not on the lock Face ID is asked over, and 9c51ed7 adds it. The same audit found that
   the guide gave every unanswered load 15 seconds, which holds only for the loads the app starts.
+- A cancelled Face ID leaves that same lock, when «Abrir con Face ID» would still open the pairing, so 94e859f has the
+  case expect a note above the button that says it forgets the pairing on this iPhone, needs a new code and does not
+  close the session at the Mac, and 1978184 adds it. 0892985 has the workflow require `08c-lock-offers-pairing-again`
+  once the journey passes.
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
   the pull request's checks show the ids pushed then: f8ab969 for 9a077af, 07fc213 for 3702fc6, 9697ce1 for 1a98c9a,
   837c126 for bcb3540, 09b0a01 for 437797d, 8be48ed for 5009254, fedcea7 for 02f21bd, 7d3787e for ec0fc09
