@@ -5,7 +5,9 @@
 //   · `agregar` — `simular` arma la regla tal como la escribe el CLI de siempre, la juzga con
 //                 `erroresDeRegla` y la SIMULA detrás de las que ya existen (`simularReglaLocal`:
 //                 cuántas captura, a quién se las quita, cuántas por mes); `aplicar` la escribe.
-//   · `quitar`  — por número (desde 1). La de vivienda se quita en `acciones/vivienda.mjs`.
+//   · `quitar`  — por número (desde 1). La de vivienda se quita en `acciones/vivienda.mjs`. `simularPorHuella` finds the
+//                 rule by its fingerprint (`huellaDeRegla`), which whoever wrote it kept, and measures what its rows
+//                 would become («Deshacer» of a merchant's group answered on a card).
 //
 // Lo que ya existía no se reescribe: los jueces son los de `lib/categorizacion-local.mjs` y la
 // composición es la de `categorizar` (`comun.componer`). El CLI (`scripts/categorizacion-local.mjs`)
@@ -14,9 +16,10 @@
 // `carpetasDeDebito` vive acá porque es una DECISIÓN (cuáles son las cuentas de débito del ledger:
 // las de convención `activo`) que el CLI y la pantalla tienen que tomar igual.
 
+import { createHash } from "node:crypto";
 import { erroresDeRegla, simularReglaLocal, ponerReglaLocal, quitarReglaLocal } from "../categorizacion-local.mjs";
 import { parseAmountToCentavos } from "../ingesta.mjs";
-import { componer, armarPlan, negativa, aplicarPlan } from "./comun.mjs";
+import { componer, cambiosDeComposicion, estable, armarPlan, negativa, aplicarPlan } from "./comun.mjs";
 
 /**
  * Lo que dice cada motivo de `erroresDeRegla` cuando una regla no entra, para quien la tecleó (la
@@ -130,21 +133,37 @@ function simularAgregar(estado, entrada) {
   });
 }
 
-/** SIMULAR quitar la regla `n` (desde 1). */
-function simularQuitar(estado, { n }) {
+/**
+ * SIMULAR quitar la regla `n` (desde 1). With `medir`, the ledger is recomposed without it and what its rows would become
+ * (`efecto`, `antes→después` → n) enters the token, so a save refuses when the ledger changed since.
+ */
+function simularQuitar(estado, { n }, { medir = false } = {}) {
   const { insumos } = estado;
   const total = insumos.reglasLocales.length;
   if (!Number.isInteger(n) || n < 1 || n > total) return negativa("regla-fuera-de-rango", { total });
   const local = quitarReglaLocal(insumos.local, n);
+  const cambios = medir
+    ? cambiosDeComposicion(componer(insumos).filas, componer(insumos, { reglasLocales: insumos.reglasLocales.filter((_, i) => i !== n - 1) }).filas)
+    : null;
   return armarPlan({
     accion: "reglas.quitar",
     escrituras: [{ ruta: insumos.rutas.local, sha_antes: insumos.shas.local, valor: local }],
-    firma: { n },
+    firma: cambios ? { n, cambios: cambios.firma } : { n },
     despues: { local },
     n,
     regla: insumos.reglasLocales[n - 1],
+    ...(cambios ? { efecto: cambios.conteo } : {}),
   });
 }
 
+/** The fingerprint of a local rule, its keys sorted: whoever writes a rule keeps it to find that rule again wherever it sits. */
+export const huellaDeRegla = (regla) => createHash("sha256").update(estable(regla)).digest("hex").slice(0, 16);
+
+/** SIMULAR quitar la regla cuya huella es `huella` (the last one if two are equal), measured. */
+function simularQuitarPorHuella(estado, { huella }) {
+  const n = estado.insumos.reglasLocales.findLastIndex((r) => huellaDeRegla(r) === huella) + 1;
+  return n ? simularQuitar(estado, { n }, { medir: true }) : negativa("nada-que-quitar");
+}
+
 export const agregar = Object.freeze({ ver, simular: simularAgregar, aplicar: aplicarPlan });
-export const quitar = Object.freeze({ ver, simular: simularQuitar, aplicar: aplicarPlan });
+export const quitar = Object.freeze({ ver, simular: simularQuitar, simularPorHuella: simularQuitarPorHuella, aplicar: aplicarPlan });

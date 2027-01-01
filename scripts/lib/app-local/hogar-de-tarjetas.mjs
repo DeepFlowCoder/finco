@@ -37,14 +37,14 @@ export function rolDePeticion(ctx, { personas }) {
 const ETIQUETA_DE_PERSONA = Object.freeze({ titular: "El titular", pareja: "Tu pareja" });
 
 /** Records that the person who asked resolved a card, in the household's folder. False when there is nowhere to write it. */
-export function anotarResuelta(ctx, { tipo, id, titulo, marca }) {
+export function anotarResuelta(ctx, { tipo, id, titulo, marca, regla }) {
   const dir = carpetaDelHogar(ctx);
   if (!dir) return false;
   const persona = personaDePeticion(ctx);
   const { personas } = personasDelHogar(ctx);
   const nombre = personas.find((p) => p.persona === persona)?.nombre ?? (Object.hasOwn(ETIQUETA_DE_PERSONA, persona) ? ETIQUETA_DE_PERSONA[persona] : undefined);
   const ahora = ctx.ahora instanceof Date ? ctx.ahora : new Date();
-  return anotarHecha(dir, { tipo, id, titulo, quien: nombre, persona, en: ahora.toISOString().replace(/\.\d+Z$/, "Z"), dia: ctx.hoy ?? hoyLocal(), ...(marca !== undefined ? { marca } : {}) });
+  return anotarHecha(dir, { tipo, id, titulo, quien: nombre, persona, en: ahora.toISOString().replace(/\.\d+Z$/, "Z"), dia: ctx.hoy ?? hoyLocal(), ...(marca !== undefined ? { marca } : {}), ...(regla !== undefined ? { regla } : {}) });
 }
 
 /** Takes a card's entry off «Hechas» when its answer was undone. */

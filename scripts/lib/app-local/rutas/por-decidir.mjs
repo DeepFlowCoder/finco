@@ -1,5 +1,6 @@
 import { reclasificar, quitar, filtrosDeCola } from "../../acciones/reclasificar.mjs";
 import { grupos } from "../../acciones/grupos.mjs";
+import { quitar as quitarRegla, huellaDeRegla } from "../../acciones/reglas.mjs";
 import { componerSobreLectura, extraSemanal, LECTURA_SEMANAL } from "../../acciones/semana.mjs";
 import { novedades as actoNovedades } from "../../acciones/novedades.mjs";
 import { registro } from "../../acciones/registro.mjs";
@@ -75,7 +76,10 @@ export function entradaDeTarjetas(ctx, insumos, hoy, lectura) {
 // Each type is the act of its source screen, with no new judge: the card only builds the SAME answer the
 // queue form would and goes through the same `simular` and `aplicar`. `segundoSi` is the words of the
 // checkbox when the plan asks for the second «sí»; an act that can ask for it supplies its own. `frase` is what saving would
-// do; `hecha` is what «Hechas» and the progress of «Ratos libres» say once it is saved.
+// do; `hecha` is what «Hechas» and the progress of «Ratos libres» say once it is saved; `paraDeshacer` is what «Hechas» keeps
+// to take the answer back (a group's keeps the fingerprint of the rule it wrote).
+const HUELLA = /^[0-9a-f]{16}$/;
+
 const ACTOS = Object.freeze({
   categoria: Object.freeze({
     pedido: (cuerpo) => (typeof cuerpo.linea_hash === "string" && typeof cuerpo.categoria === "string" ? { linea_hash: cuerpo.linea_hash, categoria: cuerpo.categoria } : null),
@@ -105,6 +109,21 @@ const ACTOS = Object.freeze({
     id: (campos) => `grupo|${campos.grupo}`,
     frase: (plan, campos) => `«${plan.clave}» pasaría a ${nombreDeCategoria(campos.categoria)}.`,
     hecha: (plan, campos) => `«${plan.clave}» quedó en ${nombreDeCategoria(campos.categoria)}.`,
+    paraDeshacer: (plan) => (plan.regla ? { regla: huellaDeRegla(plan.regla) } : {}),
+  }),
+  // «Deshacer» of a merchant's group answered on a card: the rule it wrote is found by its fingerprint and taken off through
+  // the act of «Reglas» (`quitar`), which measures what its rows would go back to.
+  "quitar-grupo": Object.freeze({
+    pedido: (cuerpo) => (typeof cuerpo.grupo === "string" && cuerpo.grupo && HUELLA.test(cuerpo.regla ?? "") ? { grupo: cuerpo.grupo, regla: cuerpo.regla } : null),
+    simular(insumos, campos) {
+      const plan = quitarRegla.simularPorHuella({ insumos }, { huella: campos.regla });
+      return plan.ok ? { ...plan, aceptadas: [campos] } : plan;
+    },
+    aplicar: (plan, entrada) => quitarRegla.aplicar(plan, entrada),
+    id: (campos) => `grupo|${campos.grupo}`,
+    frase: () => "Se quitaría la regla que guardó esta respuesta.",
+    retira: true,
+    acuse: "✓ Quedó como estaba.",
   }),
   // «Deshacer» of a category answered on a card: the override of that row is taken off, through the same act as the queue's `quitar`.
   "quitar-categoria": Object.freeze({

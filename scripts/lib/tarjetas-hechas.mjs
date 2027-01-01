@@ -14,7 +14,8 @@ const TIPOS = Object.freeze(["pago", "categoria", "libro-visto"]);
 const texto = (v, max = 200) => typeof v === "string" && v.length > 0 && v.length <= max;
 
 const valida = (h) => h && typeof h === "object" && TIPOS.includes(h.tipo) && texto(h.id, 300) && texto(h.titulo) && texto(h.quien, 80)
-  && texto(h.persona, 20) && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(h.en ?? "") && /^\d{4}-\d{2}-\d{2}$/.test(h.dia ?? "") && (h.marca === undefined || Number.isInteger(h.marca));
+  && texto(h.persona, 20) && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(h.en ?? "") && /^\d{4}-\d{2}-\d{2}$/.test(h.dia ?? "") && (h.marca === undefined || Number.isInteger(h.marca))
+  && (h.regla === undefined || /^[0-9a-f]{16}$/.test(h.regla));
 
 const archivoDe = (dir) => {
   const archivo = retainedPath(join(dir, "tarjetas-hechas.json"));

@@ -4,7 +4,8 @@
 //     free moment (uncategorized expenses, groups of one merchant, older missing statements); the switch counts each lane;
 //   · the suggested category is the ledger's memory only; a merchant it does not know says «Comercio nuevo», offers the
 //     categories and preselects none;
-//   · one tap simulates through today's acts and saving writes; «Deshacer» in «Hechas» takes the answer back;
+//   · one tap simulates through today's acts and saving writes; «Deshacer» in «Hechas» takes the answer back, a lone
+//     expense's override or the rule a merchant's group wrote;
 //   · a lone expense gets its card wherever the pending queue's weight puts its row (heavier rows with no card do not hide it);
 //   · the row's marks use the existing labels through `etiquetasSimular/Guardar`, both dimensions kept;
 //   · «Saltar» sends the card to the end and writes nothing; a missing statement is the administrator's only;
@@ -75,10 +76,12 @@ test("a suggestion comes from the ledger's memory only, is a button and is never
   });
 });
 
-test("one tap on a merchant's group simulates then saves through today's acts, with nothing to undo in «Hechas»", async () => {
+test("one tap on a merchant's group saves a rule through today's acts, and «Deshacer» in «Hechas» takes that rule back", async () => {
   await conHogar(({ dir, rutas, app }) => {
     const p = app({ quien: "titular:mac" });
     const antes = sha(rutas.local);
+    const reglas = () => (existsSync(rutas.local) ? JSON.parse(readFileSync(rutas.local, "utf8")).reglas.length : 0);
+    const reglasAntes = reglas();
     const [acto] = formas(p("GET", RUTAS.tarjetas, {}, ratos).cuerpo).filter((f) => f.accion === RUTAS.decidirSimular);
     const sim = p("POST", RUTAS.decidirSimular, { ...acto.campos, categoria: "gasto.compras" });
     assert.equal(sim.codigo, 200, sim.cuerpo.slice(0, 300));
@@ -89,10 +92,24 @@ test("one tap on a merchant's group simulates then saves through today's acts, w
     const g = p("POST", RUTAS.decidirGuardar, guardar.campos);
     assert.equal(g.codigo, 200, g.cuerpo.slice(0, 300));
     assert.notEqual(sha(rutas.local), antes, "saving writes the rule");
+    assert.equal(reglas(), reglasAntes + 1);
     assert.equal(tarjetasDe(p("GET", RUTAS.tarjetas, {}, ratos).cuerpo).length, 0, "the group is no longer open");
     const [hecha] = leerHechas(dirDelHogar({ raiz: dir })).hechas;
     assert.equal(hecha.persona, "titular");
-    assert.doesNotMatch(p("GET", RUTAS.tarjetas, {}, { hechas: "1" }).cuerpo, /Deshacer/, "a rule is undone at its own door, not here");
+    const deshacer = formas(p("GET", RUTAS.tarjetas, {}, { hechas: "1" }).cuerpo).find((f) => f.campos.tipo === "quitar-grupo");
+    assert.ok(deshacer, "the group's answer has its «Deshacer», like a single expense's");
+    assert.equal(deshacer.campos.grupo, acto.campos.grupo);
+    const simDeshacer = p("POST", RUTAS.decidirSimular, deshacer.campos);
+    assert.equal(simDeshacer.codigo, 200, simDeshacer.cuerpo.slice(0, 300));
+    assert.match(simDeshacer.cuerpo, /3 movimientos pasan de <span title="gasto.compras">Compras<\/span> a <span title="sin-categoria">Sin categoría<\/span>/, "the undo is simulated over the ledger before it is saved");
+    assert.equal(reglas(), reglasAntes + 1, "simulating the undo writes nothing");
+    const [guardarDeshacer] = formas(simDeshacer.cuerpo).filter((f) => f.accion === RUTAS.decidirGuardar);
+    const r = p("POST", RUTAS.decidirGuardar, guardarDeshacer.campos);
+    assert.equal(r.codigo, 200, r.cuerpo.slice(0, 300));
+    assert.match(r.cuerpo, /Quedó como estaba/);
+    assert.equal(reglas(), reglasAntes, "the rule the card wrote is gone");
+    assert.equal(tarjetasDe(p("GET", RUTAS.tarjetas, {}, ratos).cuerpo).length, 1, "the group's card is back");
+    assert.equal(leerHechas(dirDelHogar({ raiz: dir })).hechas.length, 0, "and «Hechas» no longer lists it");
   });
 });
 
