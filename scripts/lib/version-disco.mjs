@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
-import { compararVersiones, partesDeVersion, siguienteVersion, leerCabeceraDeVersion, renderNotas, conCuenta, saltoDeCambios, tipoDeAsunto, MAYORES_APROBADAS } from "./version.mjs";
+import { compararVersiones, partesDeVersion, siguienteVersion, leerCabeceraDeVersion, renderNotas, conCuenta, saltoDeCambios, tipoDeAsunto, validarLinea, MAYORES_APROBADAS } from "./version.mjs";
 import { countHits } from "./finance-recognizers.mjs";
 import { parseReceipt } from "./self-audit.mjs";
 
@@ -258,8 +258,10 @@ export function auditarVersiones(raiz, soloVersion, { base } = {}) {
   const conBase = Boolean(base) && !base.startsWith("-") && existeCommit(raiz, base);
   if (base !== undefined && !conBase) motivos.push("base-not-a-commit");
   try {
-    // Every declared line stands on its own: well formed and about a commit of this history.
+    // Every declared line stands on its own: well formed, within the notes contract the render applies, so a bad line
+    // is red on its pull request and not first when `notas` cuts the version, and about a commit of this history.
     const lineas = lineasEn(raiz, head);
+    for (const l of lineas) for (const m of validarLinea(l).motivos) motivos.push(`line-breaks-notes-contract:${l.commit.slice(0, 7)}:${m}`);
     for (const l of lineas) if (!inHistory(raiz, l.commit, head)) throw new Error("linea-commit-ajeno");
     if (conBase) {
       const propias = lineas.filter((l) => !ancestro(raiz, l.commit, base));

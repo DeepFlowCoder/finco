@@ -76,6 +76,18 @@ export function leerCabeceraDeVersion(texto) {
 }
 
 /**
+ * The notes contract of a declared line (`releases/lineas/`): a receipt's `novedad` rules in English and in Spanish,
+ * the same class in both, and never an internal one. The render and the audit (`auditarVersiones`) judge it here.
+ * @param {{novedad?:string, novedad_es?:string}} linea
+ * @returns {{clase:string, texto:string|null, textoEs:string|null, motivos:string[]}}
+ */
+export function validarLinea({ novedad, novedad_es }) {
+  const n = validarNovedad(novedad), es = validarNovedadEs(novedad_es, n.clase);
+  const motivos = [...n.motivos, ...(n.clase === "interno" ? ["novedad-ausente"] : []), ...es.motivos];
+  return { clase: n.clase, texto: n.texto, textoEs: es.texto, motivos };
+}
+
+/**
  * @param {{archivo:string, texto:string}[]} recibos
  * @param {{commit:string, novedad:string, novedad_es:string}[]} [declaradas] one line per feat or fix that has no
  *   receipt of its own, in English and in Spanish (`releases/lineas/`).
@@ -105,10 +117,10 @@ export function renderNotas({ version, desde, hasta, fecha, recibos, declaradas 
     for (const m of r.texto.matchAll(/\bFC-Entry\s+(\d{3})\b/g)) canon.add(m[1]);
   }
   for (const d of [...declaradas].sort((a, b) => a.commit.localeCompare(b.commit))) {
-    const n = validarNovedad(d.novedad), es = validarNovedadEs(d.novedad_es, n.clase);
-    if (!/^[0-9a-f]{40}$/.test(d.commit) || n.motivos.length || n.clase === "interno" || es.motivos.length) throw new Error(`linea-${String(d.commit).slice(0, 7)}-invalida`);
-    (n.clase === "arreglo" ? arreglos : nuevos).push(`- ${n.texto} ([${d.commit.slice(0, 7)}](../releases/lineas/${d.commit.slice(0, 12)}.md))`);
-    (n.clase === "arreglo" ? arreglosEs : nuevosEs).push(`- ${es.texto}`);
+    const l = validarLinea(d);
+    if (!/^[0-9a-f]{40}$/.test(d.commit) || l.motivos.length) throw new Error(`linea-${String(d.commit).slice(0, 7)}-invalida`);
+    (l.clase === "arreglo" ? arreglos : nuevos).push(`- ${l.texto} ([${d.commit.slice(0, 7)}](../releases/lineas/${d.commit.slice(0, 12)}.md))`);
+    (l.clase === "arreglo" ? arreglosEs : nuevosEs).push(`- ${l.textoEs}`);
   }
   const [anio, mes, dia] = fecha.split("-");
   const meses = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

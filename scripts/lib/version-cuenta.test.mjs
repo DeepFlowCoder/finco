@@ -157,6 +157,28 @@ test("a malformed declared line, or one about a foreign commit, turns the audit 
   assert.ok(auditarVersiones(ajena.dir).motivos.includes("linea-commit-ajeno"));
 });
 
+test("a declared line that breaks the notes contract is red in the audit, with or without a base, before notas refuses it", (t) => {
+  const r = repo(t, ["fix(a): arregla algo (#3)"]);
+  const [sha] = r.shas, archivo = `releases/lineas/${sha.slice(0, 12)}.md`;
+  const larga = (largo) => `${"arreglo: Cards no longer jump".padEnd(largo - 1, " and stay put")}.`;
+  assert.equal(larga(241).length, 241);
+  const es = "arreglo: Las tarjetas ya no saltan.";
+  for (const [novedad, novedad_es, motivo] of [
+    [larga(240), es, null],
+    [larga(241), es, "novedad-forma"],
+    ["arreglo: Cards no longer jump twice in a row.", `arreglo: ${"Las tarjetas ya no saltan".padEnd(240, " ni se mueven")}.`, "novedad-es-forma"],
+    ["arreglo: Cards no longer jump for more than a second.", "arreglo: Las tarjetas ya no saltan 3 veces.", "novedad-es-con-cifras"],
+    ["arreglo: Cards no longer jump on `reload`.", es, "novedad-marcado"],
+    ["arreglo: Cards no longer jump.", "Las tarjetas ya no saltan.", "novedad-es-clase-distinta"],
+  ]) {
+    r.confirmar("docs(releases): línea del fix", { [archivo]: LINEA(sha, novedad, novedad_es) });
+    const esperado = motivo ? [`line-breaks-notes-contract:${sha.slice(0, 7)}:${motivo}`] : [];
+    for (const opciones of [{}, { base: sha }]) {
+      assert.deepEqual(auditarVersiones(r.dir, undefined, opciones).motivos.filter((m) => m.startsWith("line")), esperado, `${motivo ?? "a 240-character line"} ${JSON.stringify(opciones)}`);
+    }
+  }
+});
+
 test("the Spanish of a new version is not typed apart: notas-es.mjs has no entries after the last one before the rule", () => {
   assert.deepEqual(Object.keys(NOTAS_ES).filter(conCuenta), []);
 });

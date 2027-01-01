@@ -168,8 +168,11 @@ commit subject (`type(scope): …`); a `!` does not raise the major. **2.0 is re
 
 **The notes account for every feat and fix.** One is covered by (a) a receipt of the range whose `code_sha` is that
 commit, (b) a receipt the commit itself adds, or (c) a declared line `releases/lineas/<sha12>.md` with `commit:`,
-`novedad:` and `novedad_es:` (the `arreglo:` class must match in both). If one is missing the audit is red with
-`feat-o-fix-sin-nota:<sha7,…>`. These lines, like receipts, must be on `main` before the notes pull request (they are
+`novedad:` and `novedad_es:` (the `arreglo:` class must match in both). Each line keeps the rules of a receipt's
+`novedad` in both languages (`validarLinea` in `scripts/lib/version.mjs`: one line of at most 240 characters, no
+figures, markup or class word), and `auditar` refuses one that does not with
+`line-breaks-notes-contract:<sha7>:<reason>`, on its own pull request rather than when `notas` cuts the version. If
+one is missing the audit is red with `feat-o-fix-sin-nota:<sha7,…>`. These lines, like receipts, must be on `main` before the notes pull request (they are
 read at `hasta`), and each names a commit already on `main`: the pull request's audit refuses one naming a commit the
 pull request adds (`line-commit-not-on-base`, see «Auditar y revisar»). The Spanish comes from `novedad_es:` and is written into the notes under `## Notas en español`; it is
 no longer typed apart (`NOTAS_ES` does not grow). The release page carries the English notes; the app shows the Spanish.
