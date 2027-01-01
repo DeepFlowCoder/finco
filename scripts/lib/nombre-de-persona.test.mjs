@@ -29,6 +29,8 @@ test("nombreDePersona: el nombre del registro; sin él, el neutro; un id ajeno, 
   const conTercera = [...LISTA, { login: "tres@ejemplo.test", persona: "carla", nombre: "Carla", rol: "escritura" }];
   assert.equal(nombreDePersona("carla", conTercera), "Carla");
   assert.equal(nombreDePersona("carla", LISTA), null);
+  // An id shaped like an inherited property name has no neutral word either: the lookup returns text or null, never Object's own members.
+  for (const id of ["constructor", "toString", "__proto__", "hasOwnProperty"]) assert.equal(nombreDePersona(id, LISTA), null, id);
 });
 
 test("personasDelHogar: lee la lista de la carpeta; ausente o inválida ⇒ vacía", () => {

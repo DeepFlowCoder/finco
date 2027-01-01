@@ -42,7 +42,7 @@ export function anotarResuelta(ctx, { tipo, id, titulo, marca }) {
   if (!dir) return false;
   const persona = personaDePeticion(ctx);
   const { personas } = personasDelHogar(ctx);
-  const nombre = personas.find((p) => p.persona === persona)?.nombre ?? ETIQUETA_DE_PERSONA[persona];
+  const nombre = personas.find((p) => p.persona === persona)?.nombre ?? (Object.hasOwn(ETIQUETA_DE_PERSONA, persona) ? ETIQUETA_DE_PERSONA[persona] : undefined);
   const ahora = ctx.ahora instanceof Date ? ctx.ahora : new Date();
   return anotarHecha(dir, { tipo, id, titulo, quien: nombre, persona, en: ahora.toISOString().replace(/\.\d+Z$/, "Z"), dia: ctx.hoy ?? hoyLocal(), ...(marca !== undefined ? { marca } : {}) });
 }

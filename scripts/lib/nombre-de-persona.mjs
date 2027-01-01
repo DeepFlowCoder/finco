@@ -17,5 +17,5 @@ export function nombreRegistrado(persona, personas = []) {
 
 /** A person's name; without a registered one, the neutral word of `titular` or `pareja`. `null` when the id has neither. */
 export function nombreDePersona(persona, personas = []) {
-  return nombreRegistrado(persona, personas) ?? NEUTRO_DE_PERSONA[persona] ?? null;
+  return nombreRegistrado(persona, personas) ?? (Object.hasOwn(NEUTRO_DE_PERSONA, persona) ? NEUTRO_DE_PERSONA[persona] : null);
 }
