@@ -66,7 +66,7 @@ test("only the bridge speaks its acts, and the bridge speaks nothing else", () =
 test("«¿Es su pago?»: confirms a payment a sibling noted to the administrator, or notes «Ya me pagó» confirmed", () => {
   const confirma = juzgar(ESTADO, PUENTE, { acto: "puente-pago", envio: ENVIO, pago_id: 1 });
   assert.equal(confirma.ok, true, confirma.motivo);
-  assert.deepEqual(confirma.escrituras.map((w) => [w.tabla, w.id ?? w.donde?.id, w.cambiar ?? w.reemplazar ?? null].slice(0, 1)), [["lc_pago"]]);
+  assert.deepEqual(confirma.escrituras, [{ tabla: "lc_pago", id: 1, de: "dicho", a: "confirmado" }], "Beto's payment 1 to Ana, and nothing else");
   assert.equal(confirma.historial.detalle.envio, ENVIO);
   const nuevo = juzgar(ESTADO, PUENTE, { acto: "puente-pago", envio: ENVIO, de_id: 3, centavos: 60000, fecha: "2026-09-25" });
   assert.deepEqual(nuevo.escrituras[0].insertar && { de: nuevo.escrituras[0].insertar.de_id, a: nuevo.escrituras[0].insertar.a_id, estado: nuevo.escrituras[0].insertar.estado },
