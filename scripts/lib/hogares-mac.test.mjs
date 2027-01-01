@@ -24,6 +24,7 @@ import { registrarInstalacion } from "./instalaciones-hogar.mjs";
 import { MARCA_HOGAR_NUEVO } from "./hogares-mac.mjs";
 import { contextoDelHogar, iniciarLibro } from "./libro-disco.mjs";
 import { juzgarPagina } from "./lenguaje-claro.mjs";
+import { MAX_PERSONAS_LIBRO } from "./libro-juez.mjs";
 
 const TMP = mkdtempSync(join(tmpdir(), "hogares-mac-"));
 process.env.FC_CANDADOS_RAIZ = join(TMP, "candados");
@@ -190,11 +191,23 @@ test("a shared book's people, weights and «Soy yo» go to the Terminal's reques
   assert.match(terminar.cuerpo, /Personas del libro compartido/, "a book whose making stopped asks its people again: the request left with the Terminal");
 });
 
-test("a refusal says why and creates nothing: a weight out of range, a repeated name, «Soy yo» on a row left empty, a book with no administrator, and the app run from a checkout", async () => {
+test("«Soy yo» on the form's last row, past rows left empty, marks that person and is never read as «Ninguna soy yo»", async () => {
+  const m = unaMac();
+  registrarInstalacion(m.lista, { carpeta: m.raiz, nombre: "Casa propia sint", fila: 1 });
+  const pagina = await m.pedir("GET", RUTAS.hogares);
+  assert.match(pagina.cuerpo, new RegExp(`<input type="radio" name="yo" value="${MAX_PERSONAS_LIBRO}">Soy yo`), "the form offers «Soy yo» on its last row");
+  const cuerpo = { nombre: "Casa hermanos sint", tipo: "libro", persona_1_nombre: "Hermana sint", [`persona_${MAX_PERSONAS_LIBRO}_nombre`]: "Yo sint", yo: String(MAX_PERSONAS_LIBRO) };
+  const r = await m.pedir("POST", RUTAS.hogaresCrear, { cuerpo });
+  assert.equal(r.codigo, 200, r.cuerpo.slice(0, 300));
+  assert.deepEqual(m.pedidos.map((p) => p.personas), [[{ nombre: "Hermana sint", peso: 1, yo: false }, { nombre: "Yo sint", peso: 1, yo: true }]]);
+});
+
+test("a refusal says why and creates nothing: a weight out of range, a repeated name, «Soy yo» on a row left empty or past the form's rows, a book with no administrator, and the app run from a checkout", async () => {
   const casos = [
     [{}, { nombre: "Casa padres sint", tipo: "libro", nombre_este: "Casa propia sint", persona_1_nombre: "Mamá sint", persona_1_peso: "0" }, "El peso de cada persona es un número entero del 1 al 99."],
     [{}, { nombre: "Casa propia sint", tipo: "hogar", nombre_este: "casa propia sint" }, "Ya hay un hogar con ese nombre en esta Mac."],
     [{}, { nombre: "Casa padres sint", tipo: "libro", nombre_este: "Casa propia sint", persona_1_nombre: "Mamá sint", yo: "2" }, "«Soy yo» va en una persona que escribiste."],
+    [{}, { nombre: "Casa padres sint", tipo: "libro", nombre_este: "Casa propia sint", persona_1_nombre: "Mamá sint", yo: String(MAX_PERSONAS_LIBRO + 1) }, "«Soy yo» va en una persona que escribiste."],
     [{ personas: [] }, { nombre: "Casa padres sint", tipo: "libro", nombre_este: "Casa propia sint", persona_1_nombre: "Mamá sint" }, "El libro compartido necesita saber quién eres: agrégate primero en «Aparatos»."],
     [{ sinPaquete: true }, { nombre: "Casa padres sint", tipo: "hogar", nombre_este: "Casa propia sint" }, "«Crear otro hogar» se usa desde finco.app, no desde una carpeta de desarrollo."],
   ];

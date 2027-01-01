@@ -67,7 +67,10 @@ function personasDelFormulario(cuerpo) {
     // An empty weight is the book's own default; anything else that is not a whole number is refused by `personasDelLibro`.
     return { nombre, peso: peso === "" ? 1 : /^\d+$/.test(peso) ? Number(peso) : Number.NaN };
   });
-  const yo = fila(cuerpo.yo === "nadie" ? undefined : cuerpo.yo);
+  // No choice or «Ninguna soy yo» is no one; any other value that is not one of the form's rows is refused, never read as no one.
+  const yo = cuerpo.yo === undefined || cuerpo.yo === "nadie" ? null
+    : typeof cuerpo.yo === "string" && /^\d{1,2}$/.test(cuerpo.yo) && Number(cuerpo.yo) >= 1 && Number(cuerpo.yo) <= MAX_PERSONAS_LIBRO ? Number(cuerpo.yo)
+      : 0;
   // Rows left empty are dropped, so «Soy yo» is counted among the rows that hold a name.
   const llenas = filas.map((p, i) => ({ ...p, i })).filter((p) => p.nombre.trim());
   const indice = yo === null ? null : llenas.findIndex((p) => p.i === yo - 1);

@@ -33,7 +33,7 @@ function filaDePersona(n) {
     + `<label class="hm-yo"><input type="radio" name="yo" value="${n}">Soy yo</label></div>`;
 }
 
-/** The book's people: name, weight and which one is the person creating it; «Nadie es yo» when the book is someone else's. */
+/** The book's people: name, weight and which one is the person creating it; «Ninguna soy yo» when the book is someone else's. */
 function personasDelLibro() {
   const vista = Array.from({ length: PERSONAS_A_LA_VISTA }, (_, i) => filaDePersona(i + 1)).join("");
   const mas = Array.from({ length: PERSONAS_DE_MAS }, (_, i) => filaDePersona(PERSONAS_A_LA_VISTA + i + 1)).join("");
