@@ -1,7 +1,7 @@
 // «Tus tarjetas» and «Tus hogares»: the routes and the validator of the phone's entry page. It lives apart because
 // `contrato.mjs` cannot grow; it imports nothing.
 
-/** The pages are reads (creating a household is the one write, Mac only): they filter by query (`?n=`, `?vista=`, `?hechas=1`); an act goes through its own route. */
+/** The pages are reads: they filter by query (`?n=`, `?vista=`, `?hechas=1`); an act goes through its own route. */
 export const RUTAS_TARJETAS = Object.freeze({
   tarjetas: "/tarjetas",
   hogares: "/hogares",
