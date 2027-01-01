@@ -1,7 +1,7 @@
 ---
 receipt: 0556
 clauses: [SPEC-app-local§hogar]
-code_sha: 6c00b3d ff420c2 d348edc 04cf52f 9bc9410 1f18448 bf5eab7 7aff852 39bfd16 7220658 da3a1c1 c103f8e 51a03bc 07d2694 91a750b e109ebb b055828 b8f3d90 0e25309 0b45b40 a99620b e12faf6 5102f67 b5be2a5 7f842e8 0dcecd7 c4e5e46 0801e28 9fffcaa 621df35 2a80612 20b86bb f58aae7 4a5207d 37dfb5f 95cd425 b64852c cb579db 73d998e 88ac6b1 e37e036 4cd42bd 72f7d5d 814a94e 4e7417e 762cb00 e7fe4c0 c819de6 c28a52f 71bc5ba 9a55059 90ffffe f276440 948bf19 ffa11be 6513e01 8a2cba2 000f2c2 f73ce9d 3ba1370 0236458 9f38993 cdc2fea e837820 ce99bb9 8106478 b40117f
+code_sha: 6c00b3d ff420c2 d348edc 04cf52f 9bc9410 1f18448 bf5eab7 7aff852 39bfd16 7220658 da3a1c1 c103f8e 51a03bc 07d2694 91a750b e109ebb b055828 b8f3d90 0e25309 0b45b40 a99620b e12faf6 5102f67 b5be2a5 7f842e8 0dcecd7 c4e5e46 0801e28 9fffcaa 621df35 2a80612 20b86bb f58aae7 4a5207d 37dfb5f 95cd425 b64852c cb579db 73d998e 88ac6b1 e37e036 4cd42bd 72f7d5d 814a94e 4e7417e 762cb00 e7fe4c0 c819de6 c28a52f 71bc5ba 9a55059 90ffffe f276440 948bf19 ffa11be 6513e01 8a2cba2 000f2c2 f73ce9d 3ba1370 0236458 9f38993 cdc2fea e837820 ce99bb9 8106478 b40117f 3da6539 837d2fd
 verifier: code
 ---
 
@@ -309,6 +309,11 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   replaced with one outside the app's list. 8106478 has `test08` start the app again with a test build switch that
   drops those notices, and sign out once more; b40117f has that last «Salir» check the pairing screen's words, as the
   first does.
+- The run on the runner at b1e1d13 passed all fourteen cases after FincoCore's 39 tests and the test build. Its
+  `28b-notices-after-a-restart`, at the largest text, shows the pairing screen's words through the open-session
+  notices once that screen scrolled under them to reach «Abrir la entrada»: the notices were a yellow tint with nothing
+  under it. The seventh run's shows the same. 3da6539 has `test10ASessionThisIPhoneCannotKeep` compare the notices'
+  band before and after that scroll, and 837d2fd puts the system background under the tint.
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
   the pull request's checks show the ids pushed then: f8ab969 for c8b01e3, 07fc213 for 162a4ee, 9697ce1 for d90d553,
   837c126 for 24aa073, 09b0a01 for bff2508, 8be48ed for c2bb913, fedcea7 for 6faf736 and 7d3787e for af2178b.
