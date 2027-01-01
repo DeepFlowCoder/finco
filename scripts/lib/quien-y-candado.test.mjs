@@ -173,7 +173,7 @@ test("A1 SIGKILL: el candado huérfano se declara y no se roba", { timeout: 1500
   try {
     const r = alta(dir, env);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /candado de uno sin un proceso verificable/);
+    assert.match(r.stderr, /uno dejó un candado sin un proceso verificable/);
     assert.equal(existsSync(join(dir, "libro.sqlite")), false);
   } finally {
     // Sólo basura de ESTA fixture, tras comprobar que el proceso sintético murió.

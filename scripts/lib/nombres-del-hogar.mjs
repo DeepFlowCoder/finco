@@ -24,6 +24,12 @@ export const NOMBRES_DEL_HISTORIAL = Object.freeze({
   resultado: Object.freeze({ guardado: "Guardado", "sin-cambios": "Sin cambios", "cambios-con-error": "Hubo cambios y un error", rechazado: "Sin cambios; terminó con error", "sin-detalle": "Resultado sin detalle" }),
 });
 
+/**
+ * How the save notice names a writer that is not a household person (`personas-hogar.mjs` reserves their ids): the CFO in
+ * the history's words, the shared book finishing a save of its own that was cut off, and a writer the shared book could not name.
+ */
+export const NOMBRES_DE_QUIEN_GUARDA = Object.freeze({ cfo: NOMBRES_DEL_HISTORIAL.quien.cfo, hogar: "El libro compartido", desconocido: "Otra sesión" });
+
 export function nombreDeHistorial(campo, id) {
   const tabla = Object.hasOwn(NOMBRES_DEL_HISTORIAL, campo) ? NOMBRES_DEL_HISTORIAL[campo] : null;
   return tabla && Object.hasOwn(tabla, id) ? tabla[id] : "Sin detalle";
