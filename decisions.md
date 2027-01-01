@@ -1013,3 +1013,12 @@ Rejected: a separate table of contributions and a «paid from the fund» mark on
 Rejected: refusing only new ids while still reading a list that holds one (two rules for one list, and whoever already holds one keeps the collision); reserving only `cfo` (the other four collide the same way).
 
 **GO:** the captain approved reserving the five ids in the judge on card reservar-ids-persona before code.
+
+## FC-Entry 152 — the household's list of people also reserves `nueva`
+
+**Amends:** FC-Entry 151 (the judge of the household's list, `validarPersonas`, `scripts/lib/personas-hogar.mjs`). Where they differ, this entry rules.
+
+- A person's id is never `nueva` either (`IDS_RESERVADOS`). «Aparatos» sends `persona: "nueva"` to add a person, so a person holding that id could not be edited there. «Aparatos» already never gave it to a new person; now `ops/hogar.sh persona nueva` is refused too.
+- A list holding it is invalid like any other invalid list, so it admits nobody. Only `ops/hogar.sh persona nueva` or a hand edit could have written one.
+
+**GO:** asked for by the change that applies it, from a finding of FC-Entry 151's pull request; merging that pull request is the maintainer's approval.

@@ -11,11 +11,13 @@ export const MAX_PERSONAS_HOGAR = 12;
 const ID_PERSONA = /^[a-z][a-z0-9-]{0,31}$/;
 export const esIdPersona = (v) => typeof v === "string" && ID_PERSONA.test(v) && !["constructor", "prototype"].includes(v);
 /**
- * Ids the code already gives an author that is not a household person: the CFO (`cfo-disco.mjs`), the shared book's
- * recovery and a writer it cannot name (`libro-disco.mjs`), and the history's words for an author off the list and for a
- * row without one (`historial-cambios.mjs`). A person holding one would be named for writes that are not theirs.
+ * Ids a person never holds. The code already gives the first five to an author that is not a household person: the CFO
+ * (`cfo-disco.mjs`), the shared book's recovery and a writer it cannot name (`libro-disco.mjs`), and the history's words for
+ * an author off the list and for a row without one (`historial-cambios.mjs`); a person holding one would be named for writes
+ * that are not theirs. `nueva` is what «Aparatos» sends to add a person (`acciones/personas.mjs`): a person holding it could
+ * not be edited there.
  */
-const IDS_RESERVADOS = Object.freeze(["cfo", "hogar", "desconocido", "otra", "sin-registro"]);
+const IDS_RESERVADOS = Object.freeze(["cfo", "hogar", "desconocido", "otra", "sin-registro", "nueva"]);
 export const ROLES_HOGAR = Object.freeze(["capitan", "lectura", "escritura"]);
 const CAMPOS = Object.freeze(["login", "persona", "nombre", "rol"]);
 const texto = (v) => typeof v === "string" && v.length > 0 && v === v.trim() && !/[\x00-\x1f\x7f]/.test(v);
@@ -44,7 +46,7 @@ export function idParaPersonaNueva(nombre, personas) {
   const base = String(nombre ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28).replace(/-+$/, "");
   const raiz = /^[a-z]/.test(base) ? base : `persona${base ? `-${base}` : ""}`.slice(0, 28);
-  const usados = new Set([ID_ADMINISTRADOR, "nueva", ...IDS_RESERVADOS, ...personas.map((p) => p.persona)]);
+  const usados = new Set([ID_ADMINISTRADOR, ...IDS_RESERVADOS, ...personas.map((p) => p.persona)]);
   for (let i = 1; ; i++) {
     const id = i === 1 ? raiz : `${raiz}-${i}`;
     if (!usados.has(id) && esIdPersona(id)) return id;

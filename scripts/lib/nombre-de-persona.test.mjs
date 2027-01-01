@@ -67,6 +67,12 @@ test("el aviso de conflicto y el historial dicen el nombre registrado, escapado"
     process.env.FC_HOGAR_DIR = d;
     process.env.FC_DB = join(d, "sin-libro.sqlite");
     assert.match(textoDeConflicto({ quien: "titular", dispositivo: "mac" }, { enCurso: true }), /^Alma está guardando/);
+    // A writer that is not a household person is named in words, never by its log id; so is a lock with no author.
+    for (const [quien, nombre] of [["cfo", "Tu CFO"], ["hogar", "El libro compartido"], ["desconocido", "Otra sesión"], [undefined, "Otra sesión"]]) {
+      const autor = quien && { quien, dispositivo: "mac" };
+      assert.match(textoDeConflicto(autor, { enCurso: true }), new RegExp(`^${nombre} está guardando un cambio\\.`), String(quien));
+      assert.match(textoDeConflicto(autor, { enCurso: true, huerfano: true }), new RegExp(`^${nombre} dejó un candado`), String(quien));
+    }
     const html = paginaHistorial({ historial: { registros: [{ inicio: "2026-01-02T03:04:05Z", accion: "editar", entidad: "meta", quien: "pareja", dispositivo: "mac", via: "app-local", resultado: "guardado" }], total: 1, pagina: 1, paginas: 1 } }, personasDelHogar());
     assert.ok(html.includes("Beto &lt;b&gt;"), "no mostró el nombre escapado");
     assert.ok(!html.includes("Beto <b>"));
