@@ -2,9 +2,11 @@
 // It opens Chrome through tests/herramientas/chrome-frames.mjs, which scripts/lib/tandas.mjs cannot see in this text.
 // The household's name in the Mac window's top bar, in headless Chrome. The ask: with the name beside «finco», the
 // sections drop their icons below 1440 px so that the name reads whole in a 1280 or 1200 px window; a bar without the
-// name keeps them. At 480 px and below the name costs no room past the window's edge: the version joins its control on
-// the second line (in the wide fallback font «apagar la app» ran 17 px past a 320 px window). All synthetic: the `tests/fixtures/tablero-hogar` home in a temp dir, listed on an invented Mac-level
-// list (`FC_LISTA_INSTALACIONES`) under an invented name.
+// name keeps them. At 480 px and below the name keeps its place beside «finco» and the version joins its control on the
+// second line (beside the version too, «apagar la app» ran 17 px past a 320 px window in the wide fallback font). That
+// nothing overlaps or spills, the name included, is window-bar-chrome.test.mjs's to check. All synthetic: the
+// `tests/fixtures/tablero-hogar` home in a temp dir, listed on an invented Mac-level list (`FC_LISTA_INSTALACIONES`)
+// under an invented name.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -63,12 +65,11 @@ test("with the household's name in the bar the sections drop their icons below 1
 const NARROW = `<script>addEventListener("load", () => {
   const box = (selector) => { const e = document.querySelector(selector); const r = e.getBoundingClientRect();
     return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, whole: e.scrollWidth <= e.clientWidth + 0.5 }; };
-  parent.postMessage({ view: window.name, width: innerWidth, brand: box(".cabeza>a.marca"), name: box(".cabeza>a.hogar-cabeza"),
-    version: box(".cabeza>a.version"), control: box(".cabeza>a.actualizar"), off: box(".cabeza form[action='${RUTAS.apagar}'] button"),
-    spill: document.documentElement.scrollWidth - document.documentElement.clientWidth }, "*");
+  parent.postMessage({ view: window.name, brand: box(".cabeza>a.marca"), name: box(".cabeza>a.hogar-cabeza"),
+    version: box(".cabeza>a.version"), control: box(".cabeza>a.actualizar"), off: box(".cabeza form[action='${RUTAS.apagar}'] button") }, "*");
 });</script>`;
 
-test("at 480 px and below the name stays beside «finco», the version joins its control on the second line, and «apagar la app» stays inside a 320 px window", async (t) => {
+test("at 480 and 320 px the name stays beside «finco» and «apagar la app», and the version joins its control on the second line", async (t) => {
   await conHogar(async ({ dir, rutas, app }) => {
     // A list of its own: the test above lists another household folder on row 1.
     process.env.FC_LISTA_INSTALACIONES = join(MAC, "lista-estrecha", "instalaciones.json");
@@ -87,8 +88,6 @@ test("at 480 px and below the name stays beside «finco», the version joins its
       assert.deepEqual([s.name.top, s.off.top], [s.brand.top, s.brand.top], `${view}: the name and «apagar la app» share the first line with «finco»`);
       assert.ok(s.version.top >= s.brand.bottom, `${view}: the version is on the second line`);
       assert.ok(s.control.top >= s.version.top && s.control.bottom <= s.version.bottom && s.control.left >= s.version.right, `${view}: the control stands beside the version`);
-      assert.ok(s.off.right <= s.width && s.off.whole, `${view}: «apagar la app» stands whole inside the window, up to ${s.off.right} of ${s.width} px`);
-      assert.ok(s.spill <= 0, `${view}: the page scrolls ${s.spill} px sideways`);
     }
     assert.ok(seen["480 px"].name.whole, "at 480 px the name reads whole");
   });

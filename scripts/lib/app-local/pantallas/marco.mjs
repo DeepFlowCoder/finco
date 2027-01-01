@@ -97,10 +97,14 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 .cabeza a.hogar-cabeza:hover{background:var(--papel);color:var(--tinta)}
 /* With the name and the sections in the row, the sections, the version and its button keep their width and the name alone
    is cut short. Below 1440 px the sections drop their icons and the version its date, as every window's bar does from
-   1000 and 1150 px down, so a 1280 or 1200 px window shows the name whole. At 760 px and below the sections are gone and
-   the version and the button give way as they do without the name. */
+   1150 px down, so a 1280 or 1200 px window shows the name whole. At 760 px and below the sections are gone and the
+   version and the button give way as they do without the name. */
 @media (min-width:761px){.cabeza:has(.hogar-cabeza) nav{flex:1 0 auto}.cabeza:has(.hogar-cabeza)>a.version,.cabeza:has(.hogar-cabeza)>a.actualizar{flex-shrink:0}}
 @media (max-width:1439px){.cabeza:has(.hogar-cabeza) .v-mas,.cabeza:has(.hogar-cabeza) a.destino svg{display:none}.cabeza a.hogar-cabeza{margin-right:var(--sp-2)}}
+/* In the window the name counts 44 px in a wrapping row's line breaks, as the version and the control do (zero basis,
+   below), so a long name never breaks the bar's first line; it takes its whole width once they have theirs. */
+html[data-ventana] .cabeza>a.hogar-cabeza{flex:1 1 0;max-width:max-content}
+html[data-ventana] .cabeza:has(>a.hogar-cabeza)>a.version,html[data-ventana] .cabeza:has(>a.hogar-cabeza)>a.actualizar{flex-grow:1000}
 .cabeza a.destino{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:var(--ctl);padding:0 var(--sp-3);border-radius:var(--r-2);text-decoration:none;color:var(--suave);font-weight:600;font-size:var(--t-sm);white-space:nowrap}
 .cabeza a.destino svg{width:17px;height:17px;flex:none}
 .cabeza a.destino:hover{background:var(--papel);color:var(--tinta)}
