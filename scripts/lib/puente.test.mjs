@@ -12,6 +12,7 @@
 //     is closed, and that closed household's refusal in words with nothing written on either side;
 //   · «Tu parte cambió»: a sent expense the book put in doubt counts whole again only after «Actualizar»;
 //   · the phone's «Pagos y deuda» reads the book only when the door's one account is the administrator's;
+//   · an administrator whose account is not the book's: the refusal in words, no sibling's name or position;
 //   · only the administrator: the partner's page never runs the other installation and the taps refuse them;
 //   · the child gets four variables and answers only to a pipe.
 import test, { after } from "node:test";
@@ -22,7 +23,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { armarDosHogares, FILAS_DEL_PUENTE, LOGIN_ADMIN, MARCA_DEL_BANCO, REMITENTE } from "../../tests/herramientas/puente-dos-hogares.mjs";
+import { armarDosHogares, FILAS_DEL_PUENTE, LOGIN_ADMIN, MARCA_DEL_BANCO, PERSONAS_PROPIO, REMITENTE } from "../../tests/herramientas/puente-dos-hogares.mjs";
 import { HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { desescapar } from "../../tests/herramientas/board-household.mjs";
 import { manejar } from "./app-local/app.mjs";
@@ -278,6 +279,27 @@ test("the phone's «Pagos y deuda» reads the parents' book only when the door's
   assert.equal(otra.codigo, 200, otra.motivo);
   assert.equal(/Beto|Carla|libro de tus padres/.test(pesosDe(otra.cuerpo)), false, "no sibling's name or position");
   assert.equal(h.llamadas.length, antes + 1, "a door for another account never runs the other installation");
+});
+
+test("an administrator whose account is not the parents' book's: each card says why in words, and no sibling's name or position arrives", async () => {
+  const h = await dosHogares();
+  const otraCuenta = PERSONAS_PROPIO.map((p) => (p.persona === "titular" ? { ...p, login: "otra@ejemplo.test" } : p));
+  writeFileSync(join(h.propio, "data", "hogar", "personas.json"), JSON.stringify(otraCuenta) + "\n", { mode: 0o600 });
+  const pagina = await h.app()("GET", RUTAS.tarjetas, {}, lista);
+  const card = puenteDe(pagina.cuerpo).find((t) => t.id === `puente|gasto|${h.hashes.padres}`);
+  assert.match(pesosDe(card.html), new RegExp(palabrasDelPuente("cuenta-ajena")));
+  assert.equal(/Beto|Carla/.test(pesosDe(pagina.cuerpo)), false, "no sibling's name");
+  assert.deepEqual(h.llamadas.map((x) => x.acto), ["estado"], "only the reading was asked, and the other side refused it");
+  const puente = await leerVistaDelPuente({ hogarDir: join(h.propio, "data", "hogar"), ...h.puente });
+  assert.deepEqual(puente, { ok: false, motivo: "cuenta-ajena", cuenta: "otra@ejemplo.test" });
+  const r = leerModeloPagos({ dbPath: h.rutas.db, raiz: h.propio, hoy: HOY, puente });
+  assert.equal(r.modelo.reembolsos.recuperable.estado, "sin-dato", "what siblings owe is not known, and is not a zero");
+  const libroAntes = bytesDelHogar(h.padres);
+  const negado = await h.app()("POST", RUTAS.puenteMandarGuardar, { linea_hash: h.hashes.padres, concepto: "Salud" });
+  assert.equal(negado.codigo, 409);
+  assert.match(pesosDe(negado.cuerpo), new RegExp(palabrasDelPuente("cuenta-ajena")));
+  assert.equal(h.registro().gastos.size, 0, "nothing is recorded here");
+  assert.ok(bytesDelHogar(h.padres).equals(libroAntes), "nothing is written there");
 });
 
 test("«Tu parte cambió»: when the book puts a sent expense in doubt, «Actualizar» makes the whole charge count again", async () => {
