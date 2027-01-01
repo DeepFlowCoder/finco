@@ -225,7 +225,8 @@ jobs:
           import json, os, sys
           folder = sys.argv[1]
           want = ("01-pair 02-scanner 03-entry 04-locked-while-pairing 05-face-not-matched 06-face-cancelled 07-cards "
-                  "08-locked-on-start 08b-keychain-refused-the-read 09-outage-door-stopped 10-outage-refused "
+                  "08-locked-on-start 08b-keychain-refused-the-read 08c-lock-offers-pairing-again "
+                  "09-outage-door-stopped 10-outage-refused "
                   "11-connecting 12-outage-timeout "
                   "13-statements 14-picker 15-picker-file 16-statement-sent 16b-statements-after-the-page-ended "
                   "17-invented-page 18-dialog "
