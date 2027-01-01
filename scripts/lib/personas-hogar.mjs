@@ -10,6 +10,12 @@ export const ID_ADMINISTRADOR = "titular";
 export const MAX_PERSONAS_HOGAR = 12;
 const ID_PERSONA = /^[a-z][a-z0-9-]{0,31}$/;
 export const esIdPersona = (v) => typeof v === "string" && ID_PERSONA.test(v) && !["constructor", "prototype"].includes(v);
+/**
+ * Ids the code already gives an author that is not a household person: the CFO (`cfo-disco.mjs`), the shared book's
+ * recovery and a writer it cannot name (`libro-disco.mjs`), and the history's words for an author off the list and for a
+ * row without one (`historial-cambios.mjs`). A person holding one would be named for writes that are not theirs.
+ */
+const IDS_RESERVADOS = Object.freeze(["cfo", "hogar", "desconocido", "otra", "sin-registro"]);
 export const ROLES_HOGAR = Object.freeze(["capitan", "lectura", "escritura"]);
 const CAMPOS = Object.freeze(["login", "persona", "nombre", "rol"]);
 const texto = (v) => typeof v === "string" && v.length > 0 && v === v.trim() && !/[\x00-\x1f\x7f]/.test(v);
@@ -23,7 +29,7 @@ export function validarPersonas(personas) {
   for (const p of personas) {
     if (!p || typeof p !== "object" || Array.isArray(p)
       || Object.keys(p).length !== CAMPOS.length || !CAMPOS.every((k) => Object.hasOwn(p, k))
-      || !loginValido(p.login) || !esIdPersona(p.persona)
+      || !loginValido(p.login) || !esIdPersona(p.persona) || IDS_RESERVADOS.includes(p.persona)
       || !texto(p.nombre) || p.nombre.length > 80 || !ROLES_HOGAR.includes(p.rol)
       || (p.persona === ID_ADMINISTRADOR ? p.rol !== "capitan" : p.rol === "capitan")
       || logins.has(p.login) || ids.has(p.persona)) return ["lista-personas-invalida"];
@@ -33,12 +39,12 @@ export function validarPersonas(personas) {
   return [];
 }
 
-/** The id a new person gets: their name as a slug, never the administrator's and never one already on the list. */
+/** The id a new person gets: their name as a slug, never the administrator's, a reserved one or one already on the list. */
 export function idParaPersonaNueva(nombre, personas) {
   const base = String(nombre ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 28).replace(/-+$/, "");
   const raiz = /^[a-z]/.test(base) ? base : `persona${base ? `-${base}` : ""}`.slice(0, 28);
-  const usados = new Set([ID_ADMINISTRADOR, "nueva", ...personas.map((p) => p.persona)]);
+  const usados = new Set([ID_ADMINISTRADOR, "nueva", ...IDS_RESERVADOS, ...personas.map((p) => p.persona)]);
   for (let i = 1; ; i++) {
     const id = i === 1 ? raiz : `${raiz}-${i}`;
     if (!usados.has(id) && esIdPersona(id)) return id;

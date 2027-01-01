@@ -222,6 +222,8 @@ test("varias-personas: falsador del juez de quién entra: dos administradores, n
     [capitan, integrante("", "lectura")],
     [capitan, integrante("a".repeat(33), "lectura")],
     [capitan, ...Array.from({ length: 12 }, (_, i) => integrante(`p${i}`, "lectura"))],
+    // FINC-382: ids the code gives an author that is not a person; the history and the save notice would name that person for it.
+    ...["cfo", "hogar", "desconocido", "otra", "sin-registro"].map((id) => [capitan, integrante(id, "lectura")]),
   ]) {
     assert.ok(validarPersonas(lista).length, JSON.stringify(lista.map((p) => p.persona)));
     assert.equal(personaDeLogin("hermana@example.invalid", lista).ok, false);
@@ -242,6 +244,8 @@ test("varias-personas: el id de una persona nueva sale de su nombre, nunca choca
   assert.equal(idParaPersonaNueva("Hermana", lista), "hermana-2");
   assert.equal(idParaPersonaNueva("Titular", lista), "titular-2");
   assert.equal(idParaPersonaNueva("Nueva", lista), "nueva-2");
+  assert.equal(idParaPersonaNueva("CFO", lista), "cfo-2");
+  assert.equal(idParaPersonaNueva("Sin registro", lista), "sin-registro-2");
   assert.equal(idParaPersonaNueva("123", lista), "persona-123");
   assert.equal(idParaPersonaNueva("😀", lista), "persona");
   for (const n of ["María José", "Hermana", "123", "😀", "x".repeat(200)]) assert.ok(esIdPersona(idParaPersonaNueva(n, lista)));

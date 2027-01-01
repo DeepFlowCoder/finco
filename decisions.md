@@ -1001,3 +1001,15 @@ unify recovery with the household's own layer; waiting for a next save was a con
 Rejected: a separate table of contributions and a «paid from the fund» mark on each expense (an expense's payer cannot be empty without rebuilding its table, eight payment acts would be copied, and the fund could not give money back).
 
 **GO:** the captain approved the column, its guards and the fund's acts on card diseno-fondo-comun before code. That card said the change arrives by a migration when finco is updated; for a started book that is its first approved save after the update.
+
+## FC-Entry 151 — the household's list of people reserves the ids the code gives an author that is not a person
+
+**Amends:** the judge of the household's list (`validarPersonas`, `scripts/lib/personas-hogar.mjs`). Where they differ, this entry rules.
+
+- A person's id is never `cfo`, `hogar`, `desconocido`, `otra` or `sin-registro` (`IDS_RESERVADOS`). The code already writes the first three for the CFO, the shared book's recovery and a writer it cannot name; the change history uses the last two for an author off the list and a row without one.
+- A list holding one is invalid like any other invalid list, so it admits nobody. «Aparatos» gives a person named «CFO» the id `cfo-2`, and `ops/hogar.sh persona cfo` is refused.
+- The five stay valid as log authors and session folder names (`esIdPersona` is unchanged): the history keeps naming the CFO's rows «Tu CFO», and revoking still reaches every session folder.
+
+Rejected: refusing only new ids while still reading a list that holds one (two rules for one list, and whoever already holds one keeps the collision); reserving only `cfo` (the other four collide the same way).
+
+**GO:** the captain approved reserving the five ids in the judge on card reservar-ids-persona before code.
