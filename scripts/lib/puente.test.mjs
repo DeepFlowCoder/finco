@@ -11,7 +11,8 @@
 //   · the way back: «Por cobrar» per sibling and «Por pagar» in the agenda, a gap (never a zero) when the parents' household
 //     is closed, and that closed household's refusal in words with nothing written on either side;
 //   · «Tu parte cambió»: a sent expense the book put in doubt counts whole again only after «Actualizar»;
-//   · the phone's «Pagos y deuda» reads the book only when the door's one account is the administrator's;
+//   · the phone's «Pagos y deuda» reads the book only when the door's one account is the administrator's, and the board
+//     the door opens on lists no sibling under «Próximos 7 días»;
 //   · «¿Es su pago?» on a transfer older than 60 days (the captain's choice): no card, and its tap sends nothing; a «Sí» cut
 //     short before then keeps its card, even with nothing else for the bridge, and the same tap finishes it once;
 //   · an administrator whose account is not the book's: the refusal in words, no sibling's name or position;
@@ -98,7 +99,12 @@ async function dosHogares() {
     try { id = db.prepare("SELECT id FROM transaccion WHERE linea_hash = ?").get(hash).id; } finally { db.close(); }
     return leerModeloAsesor({ dbPath: rutas.db, hoy: HOY }).filas.find((f) => f.id === id);
   };
-  return { ...h, base, rutas, contexto, app, libro, enElLibro, registro, fila, delCfo, llamadas, respuestaPerdida, puente };
+  // The phone's board door after its session said yes; `para` is the one tailnet account the door serves.
+  const puerta = (ruta, para) => manejarPagos({ metodo: "GET", ruta, cabeceras: { host: "127.0.0.1:18095" }, ctx: {
+    puerto: 18095, montos: true, juez: { tipo: "permanente", sesion: () => ({ ok: true }) },
+    leerModelo: (nivel) => leerTableroConPuente({ dbPath: rutas.db, raiz: h.propio, hoy: HOY, nivel, asesor: false, hogarDir: join(h.propio, "data", "hogar"), para, puente }),
+  } });
+  return { ...h, base, rutas, contexto, app, libro, enElLibro, registro, fila, delCfo, puerta, llamadas, respuestaPerdida, puente };
 }
 
 const tarjetasDe = (html) => [...html.matchAll(/<article class="tj-tarjeta" data-tarjeta="([^"]*)"[\s\S]*?<\/article>/g)].map((m) => ({ id: desescapar(m[1]), html: m[0] }));
@@ -268,19 +274,28 @@ test("the phone's «Pagos y deuda» reads the parents' book only when the door's
   const h = await dosHogares();
   await h.app()("POST", RUTAS.puenteMandarGuardar, { linea_hash: h.hashes.padres, concepto: "Salud" });
   const antes = h.llamadas.length;
-  // The door after its session said yes; `para` is the one tailnet account the door serves.
-  const puerta = (para) => manejarPagos({ metodo: "GET", ruta: RUTAS_PAGOS.pagos, cabeceras: { host: "127.0.0.1:18095" }, ctx: {
-    puerto: 18095, montos: true, juez: { tipo: "permanente", sesion: () => ({ ok: true }) },
-    leerModelo: (nivel) => leerTableroConPuente({ dbPath: h.rutas.db, raiz: h.propio, hoy: HOY, nivel, asesor: false, hogarDir: join(h.propio, "data", "hogar"), para, puente: h.puente }),
-  } });
-  const admin = await puerta(LOGIN_ADMIN);
+  const admin = await h.puerta(RUTAS_PAGOS.pagos, LOGIN_ADMIN);
   assert.equal(admin.codigo, 200, admin.motivo);
   assert.match(pesosDe(admin.cuerpo), /Carla\s+te debe en el libro de tus padres\s+\$800\.00/);
   assert.equal(h.llamadas.length, antes + 1);
-  const otra = await puerta("pau@ejemplo.test");
+  const otra = await h.puerta(RUTAS_PAGOS.pagos, "pau@ejemplo.test");
   assert.equal(otra.codigo, 200, otra.motivo);
   assert.equal(/Beto|Carla|libro de tus padres/.test(pesosDe(otra.cuerpo)), false, "no sibling's name or position");
   assert.equal(h.llamadas.length, antes + 1, "a door for another account never runs the other installation");
+});
+
+test("the board the phone's door opens on lists no sibling under «Próximos 7 días»: «Por pagar» has no date and misses no data", async () => {
+  const h = await dosHogares();
+  // Beto paid $1,200 among the three, so you owe him $400: «Pagos y deuda» says so, from the same reading of the book.
+  assert.match(pesosDe((await h.puerta(RUTAS_PAGOS.pagos, LOGIN_ADMIN)).cuerpo), /Beto\s+Familiar\s+\$400\.00/);
+  const antes = h.llamadas.length;
+  const inicio = await h.puerta(RUTAS_PAGOS.inicio, LOGIN_ADMIN);
+  assert.equal(inicio.codigo, 200, inicio.motivo);
+  assert.equal(h.llamadas.length, antes + 1, "the board read the parents' book");
+  const proximos = /<section[^>]*aria-labelledby="t-proximos"[\s\S]*?<\/section>/.exec(inicio.cuerpo);
+  assert.ok(proximos, "the board draws «Próximos 7 días»");
+  // The invented household's own undated payments stay listed there; only the book's siblings are left out.
+  assert.doesNotMatch(pesosDe(proximos[0]), /Beto|Carla/, "no sibling is a payment missing its date");
 });
 
 test("«¿Es su pago?» on a transfer older than 60 days: no card, and a «Sí» sends nothing", async () => {

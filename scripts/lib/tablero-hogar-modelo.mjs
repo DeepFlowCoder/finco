@@ -442,7 +442,8 @@ export function construirTableroHogar({
   const prestamoPor = new Map(modelo.prestamos.map((p) => [p.etiqueta, p]));
   const necesarioPor = new Map(modelo.necesarios.map((n) => [n.etiqueta, n]));
   const sinFecha = [
-    ...ag.sin_fecha.map((s) => ({
+    // What you owe a sibling in the parents' book is no payment missing its date: «Pagos y deuda» draws it.
+    ...ag.sin_fecha.filter((s) => s.entidad !== "familiar").map((s) => ({
       clase: s.entidad === "prestamo" ? "mensualidad" : s.entidad === "gasto_fijo" ? "gasto-fijo" : s.entidad,
       etiqueta: s.etiqueta,
       monto: s.entidad === "prestamo" ? copiar(prestamoPor.get(s.etiqueta)?.mensualidad, "plazo-invalido")
