@@ -10,7 +10,7 @@ import { ordenarTarjetas, conEspera, conSubidaDePdf, avisoDelTablero, componerHe
 import { tarjetasPreparadas } from "../preparados.mjs";
 import { CARRILES, repartir, rotar, paraElRol, tarjetasDeEstados, tarjetasDeClasificar, cuantasHayEnRatos, avanceDelRato } from "../ratos-libres.mjs";
 import { leerRatos } from "./ratos-libres.mjs";
-import { personasDelHogar, nombreDelHogar, rolDePeticion, personaDePeticion, hechasDelHogar, titularesDe, nombresDeCuentas } from "../hogar-de-tarjetas.mjs";
+import { personasDelHogar, nombreEnEstaPuerta, rolDePeticion, personaDePeticion, hechasDelHogar, titularesDe, nombresDeCuentas } from "../hogar-de-tarjetas.mjs";
 import { base, dibujar, hueco, rechazo } from "./comun.mjs";
 import { cfoDelTelefono } from "./cfo-telefono.mjs";
 import { entradaDeTarjetas, LECTURA_PARA_TARJETAS } from "./por-decidir.mjs";
@@ -93,7 +93,7 @@ function armarTarjetas(ctx, hoy, { consulta = {}, insumos, decidida = null, etiq
   const avance = carril === "ratos" && rol !== "lectura" ? avanceDelRato({ diario, persona: personaDePeticion(ctx), hoy, quedan: enRatos }) : null;
   return dibujar(base("tarjetas", {
     acuse, huecos,
-    tarjetas: { hogar: nombreDelHogar(personas), rol, vista: consulta.vista === "lista" ? "lista" : "una", indice, abiertas: abiertasDelCarril, hechas,
+    tarjetas: { hogar: nombreEnEstaPuerta(ctx, personas), rol, vista: consulta.vista === "lista" ? "lista" : "una", indice, abiertas: abiertasDelCarril, hechas,
       carril, conteos: { esperan: carriles.esperan.length, ratos: enRatos }, saltadas, avance,
       verHechas: consulta.hechas === "1", simulacion: decidida, etiquetaSim: etiquetada, personasLegibles: legible, lectura, telefono: enTelefono, ...(avisoDelMensaje ? { mensaje: avisoDelMensaje } : {}), cfo, ...(recibidos ? { recibidos } : {}) },
   }), codigo);

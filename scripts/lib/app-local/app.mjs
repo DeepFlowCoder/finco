@@ -29,8 +29,7 @@ import { leerInsumos } from "./insumos.mjs";
 import { GLOSAS_DE_ACCION } from "../acciones/comun.mjs";
 import { conEscritura, textoDeConflicto, recursosDeApp } from "../escritura-real.mjs";
 import { MARCA_DE_VERSION, MARCA_DE_HOGAR, conVersionEnCabeza, conHogarEnCabeza } from "./pantallas/marco.mjs";
-import { nombreDelHogarEnLaMac } from "../hogares-mac.mjs";
-import { nombreDelHogar, personasDelHogar } from "./hogar-de-tarjetas.mjs";
+import { nombreEnEstaPuerta, personasDelHogar } from "./hogar-de-tarjetas.mjs";
 import { novedades as actoNovedades } from "../acciones/novedades.mjs";
 import { hoyLocal } from "../fecha-local.mjs";
 import { HTML, base, dibujar, glosa, hueco, rechazo } from "./rutas/comun.mjs";
@@ -221,7 +220,7 @@ function conVersion(r, ctx) {
  */
 function conHogar(r, ctx) {
   if (typeof r?.cuerpo !== "string" || !r.cuerpo.includes(MARCA_DE_HOGAR)) return r;
-  const nombre = ctx?.raiz && ctx.via !== "hogar" ? (nombreDelHogarEnLaMac(ctx.raiz) ?? nombreDelHogar(personasDelHogar(ctx).personas)) : null;
+  const nombre = ctx?.raiz && ctx.via !== "hogar" ? nombreEnEstaPuerta(ctx, personasDelHogar(ctx).personas) : null;
   return { ...r, cuerpo: conHogarEnCabeza(r.cuerpo, nombre) };
 }
 

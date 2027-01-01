@@ -5,9 +5,9 @@
 // by `hogares-mac.mjs` and `hogar-nuevo.mjs`, never here.
 import { RUTAS } from "../contrato.mjs";
 import { administraEnLaMac } from "../quien-mac.mjs";
-import { nombreDelHogar, personasDelHogar } from "../hogar-de-tarjetas.mjs";
+import { nombreDelHogar, nombreEnEstaPuerta, personasDelHogar } from "../hogar-de-tarjetas.mjs";
 import { base, dibujar } from "./comun.mjs";
-import { hogaresDeLaMac, nombreDelHogarEnLaMac, tipoPorCrear } from "../../hogares-mac.mjs";
+import { hogaresDeLaMac, tipoPorCrear } from "../../hogares-mac.mjs";
 import { instalacionesDeLaMac } from "../../instalaciones-hogar.mjs";
 import { MAX_PERSONAS_LIBRO } from "../../libro-juez.mjs";
 import { paqueteEnUso, pedirEnLaTerminal, personasDelLibro, prepararHogarNuevo } from "../../hogar-nuevo.mjs";
@@ -106,8 +106,7 @@ function crearHogar(ctx, cuerpo = {}, { pedir = pedirEnLaTerminal, paquete = paq
 /** The page: this household as the phone shows it, with the Mac's part for whoever sees it. */
 function pagina(ctx, mac) {
   const { legible, personas } = personasDelHogar(ctx);
-  // At the Mac the card says the name the header says, whoever is at the Mac; a phone keeps the name its people give it.
-  const nombre = mac?.nombreEste ?? (ctx?.via !== "hogar" && ctx?.raiz ? nombreDelHogarEnLaMac(ctx.raiz) : null) ?? nombreDelHogar(personas);
+  const nombre = mac?.nombreEste ?? nombreEnEstaPuerta(ctx, personas);
   return dibujar(base("hogares", { hogares: { nombre, legible, personas: personas.map(({ nombre: n, rol }) => ({ nombre: n, rol })), ...(mac ? { mac } : {}) } }));
 }
 

@@ -8,6 +8,7 @@ import { hoyLocal } from "../fecha-local.mjs";
 import { abrirLedgerLectura, leerTarjetas, leerPrestamos, leerParticipantes, leerCuentas } from "../ledger.mjs";
 import { normalizarEtiqueta } from "../identidad-entidad.mjs";
 import { mapaDeTitulares } from "./tarjetas.mjs";
+import { nombreDelHogarEnLaMac } from "../hogares-mac.mjs";
 
 /** Every installation holds ONE household; what people call it is the owner's name, because nothing else is recorded. */
 const NOMBRE_SIN_PERSONAS = "Tu hogar";
@@ -23,6 +24,9 @@ export function personasDelHogar(ctx) {
 }
 
 export const nombreDelHogar = (personas) => { const t = personas.find((p) => p.persona === "titular"); return t ? `Hogar de ${t.nombre}` : NOMBRE_SIN_PERSONAS; };
+
+/** The name this request's pages say: at the Mac, the one on the Mac's list of households, as the window's header says it. */
+export const nombreEnEstaPuerta = (ctx, personas) => (ctx?.via !== "hogar" && ctx?.raiz ? nombreDelHogarEnLaMac(ctx.raiz) : null) ?? nombreDelHogar(personas);
 
 /** The person behind this request: `titular:mac`, `hijo:d-3` → `titular` / `hijo` (any id the household lists). A request with no identity is the Mac's owner. */
 export const personaDePeticion = (ctx) => /^([a-z][a-z0-9-]{0,31}):/.exec(ctx.quien ?? "")?.[1] ?? "titular";

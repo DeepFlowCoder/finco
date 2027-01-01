@@ -1,6 +1,7 @@
 // «Tus hogares» in the Mac's window and the household's name in its header: FINC-379, part hogar-nuevo-en-tu-mac. Intents,
 // from that approved plan:
-//   · the header names the household and leads to «Tus hogares»; the phone's door draws no name there;
+//   · the header names the household and leads to «Tus hogares»; the phone's door draws no name there; the Mac's pages say
+//     the header's name;
 //   · the Mac's households, «Abrir» and «Crear otro hogar» show only to whoever administers at the Mac («¿Quién eres?»);
 //     anyone else at the Mac, and every phone, sees only this household, and cannot create one either;
 //   · creating takes the free row and puts only the folder, the row and the name on the Mac-level list; a shared book's people
@@ -12,11 +13,15 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { guardarPersonas } from "./hogar-disco.mjs";
+import { configuracionHogar } from "./hogar-receptor.mjs";
+import { sembrarHogar } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { registrarInstalacion } from "./instalaciones-hogar.mjs";
 import { MARCA_HOGAR_NUEVO } from "./hogares-mac.mjs";
+import { contextoDelHogar, iniciarLibro } from "./libro-disco.mjs";
 
 const TMP = mkdtempSync(join(tmpdir(), "hogares-mac-"));
 process.env.FC_CANDADOS_RAIZ = join(TMP, "candados");
@@ -64,6 +69,26 @@ test("the header names the household from the Mac-level list and leads to «Tus 
   assert.equal(telefono.codigo, 200, telefono.cuerpo.slice(0, 300));
   assert.equal(cabeza(telefono.cuerpo), null);
   assert.doesNotMatch(telefono.cuerpo, /<!--fc-hogar-->/, "the mark never reaches a page");
+});
+
+test("«Tus tarjetas» at the Mac names the household as the header does, a shared book too; on the phone it keeps the name its people give it", async () => {
+  const m = unaMac();
+  const config = configuracionHogar({ hogar: true, raiz: m.raiz, "tailnet-host": "mac-sint.ejemplo.invalid" });
+  await sembrarHogar(config.rutas.db, { raiz: fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, ""), variante: "vacio" });
+  registrarInstalacion(m.lista, { carpeta: m.raiz, nombre: "Casa propia sint", fila: 1 });
+  const barra = (html) => /<a class="tj-hogar" href="\/hogares" title="Tus hogares">([^<]*) <span/.exec(html)?.[1];
+  const mac = await m.pedir("GET", RUTAS.tarjetas, { rutas: config.rutas });
+  assert.equal(mac.codigo, 200, mac.cuerpo.slice(0, 300));
+  assert.deepEqual([barra(mac.cuerpo), cabeza(mac.cuerpo)?.[3]], ["Casa propia sint", "Casa propia sint"]);
+  const telefono = await m.pedir("GET", RUTAS.tarjetas, { rutas: config.rutas, via: "hogar", quien: "titular:d-1" });
+  assert.equal(telefono.codigo, 200, telefono.cuerpo.slice(0, 300));
+  assert.equal(barra(telefono.cuerpo), "Hogar de Capitán sintético");
+  const libro = unaMac();
+  iniciarLibro(contextoDelHogar(libro.raiz), { persona: "titular", via: "mac" });
+  registrarInstalacion(libro.lista, { carpeta: libro.raiz, nombre: "Casa padres sint", fila: 1 });
+  const cartas = await libro.pedir("GET", RUTAS.tarjetas);
+  assert.equal(cartas.codigo, 200, cartas.cuerpo.slice(0, 300));
+  assert.deepEqual([barra(cartas.cuerpo), cabeza(cartas.cuerpo)?.[3]], ["Casa padres sint", "Casa padres sint"]);
 });
 
 test("whoever administers at the Mac sees the Mac's other household with «Abrir»; the partner at the Mac and every phone see only this household", async () => {
