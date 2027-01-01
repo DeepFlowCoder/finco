@@ -108,7 +108,10 @@ struct NoticeBanner: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: maxHeight, alignment: .topLeading)
+        // The tint goes over the system background, not straight over the screen below: that screen scrolls under the
+        // notices, and through the tint alone its words showed.
         .background(Color.yellow.opacity(0.18))
+        .background(.background)
     }
 
     private var words: some View {

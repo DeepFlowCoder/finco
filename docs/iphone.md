@@ -52,7 +52,7 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
    shows it on the next start; it carries no cookie, only the Mac's name and the time. It may sometimes name a session
    the Mac did close, when the answer that would have said so never reached the iPhone. The notice takes at most two
    fifths of the screen and scrolls within it, so «Entendido» and the screen below stay within reach with the largest
-   text.
+   text; that screen scrolls under the notice, which hides it.
 
 ## Session
 
