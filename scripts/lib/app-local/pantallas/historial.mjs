@@ -2,7 +2,7 @@
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { horaLocal } from "../../fecha-local.mjs";
 import { fechaYHora } from "../../fecha-palabras.mjs";
-import { nombreDeHistorial, NOMBRES_DEL_HISTORIAL } from "../../nombres-del-hogar.mjs";
+import { nombreDeHistorial, nombreDeQuienNoEsPersona, NOMBRES_DEL_HISTORIAL } from "../../nombres-del-hogar.mjs";
 import { nombreRegistrado } from "../../nombre-de-persona.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pagina } from "./marco.mjs";
@@ -21,9 +21,10 @@ const CSS_HISTORIAL = `
 @media(max-width:600px){.his-lista>li{grid-template-columns:minmax(0,1fr)}}
 `.trim();
 
-// The CFO is the app's agent, never a household person: its rows say «Tu CFO» even when a person's id is also `cfo`.
-// An id the list does not hold (a person since removed, or an unreadable list) reads «Otra persona registrada»: the log's id never reaches the page.
-const quienEs = (id, personas) => (id === "cfo" ? null : nombreRegistrado(id, personas))
+// A writer that is not a household person (the CFO, the shared book's own save, a writer it could not name) reads in the
+// save notice's words, even when a person's id is the same. An id the list does not hold (a person since removed, or an
+// unreadable list) reads «Otra persona registrada»: the log's id never reaches the page.
+const quienEs = (id, personas) => (nombreDeQuienNoEsPersona(id) ?? nombreRegistrado(id, personas))
   ?? nombreDeHistorial("quien", Object.hasOwn(NOMBRES_DEL_HISTORIAL.quien, id) ? id : "otra");
 const nombre = (campo, r, personas) => esc(campo === "quien" ? quienEs(r.quien, personas) : nombreDeHistorial(campo, r[campo]));
 

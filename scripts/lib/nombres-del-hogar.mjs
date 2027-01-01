@@ -25,10 +25,26 @@ export const NOMBRES_DEL_HISTORIAL = Object.freeze({
 });
 
 /**
- * How the save notice names a writer that is not a household person (`personas-hogar.mjs` reserves their ids): the CFO in
- * the history's words, the shared book finishing a save of its own that was cut off, and a writer the shared book could not name.
+ * How the save notice and the change history name a writer that is not a household person (`personas-hogar.mjs` reserves
+ * their ids): the CFO, the shared book finishing a save of its own that was cut off, and a writer the shared book could not name.
  */
 export const NOMBRES_DE_QUIEN_GUARDA = Object.freeze({ cfo: NOMBRES_DEL_HISTORIAL.quien.cfo, hogar: "El libro compartido", desconocido: "Otra sesión" });
+
+/** The words for a writer that is not a household person, or `null` for a person's id, even one the list does not hold. */
+export const nombreDeQuienNoEsPersona = (quien) => (Object.hasOwn(NOMBRES_DE_QUIEN_GUARDA, quien) ? NOMBRES_DE_QUIEN_GUARDA[quien] : null);
+
+// The devices the change history names (`historial-cambios.mjs`), as a sentence says them after «desde».
+const DESDE_EL_DISPOSITIVO = Object.freeze({ mac: "la Mac", telefono: "el teléfono", laptop: "la laptop", otro: "otro dispositivo" });
+
+/**
+ * Where a save came from, as the save notice says it after the writer, with its leading space: «desde la Mac», and any other
+ * device as the history names it, «desde otro dispositivo». The shared book's own save (`hogar`) comes from no person's
+ * device, so it says none.
+ */
+export function desdeDondeGuarda(dispositivo) {
+  if (dispositivo === "hogar") return "";
+  return ` desde ${Object.hasOwn(DESDE_EL_DISPOSITIVO, dispositivo) ? DESDE_EL_DISPOSITIVO[dispositivo] : DESDE_EL_DISPOSITIVO.otro}`;
+}
 
 export function nombreDeHistorial(campo, id) {
   const tabla = Object.hasOwn(NOMBRES_DEL_HISTORIAL, campo) ? NOMBRES_DEL_HISTORIAL[campo] : null;
