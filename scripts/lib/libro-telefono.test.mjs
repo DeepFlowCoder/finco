@@ -23,6 +23,7 @@ import { JS_TARJETAS_CLIENTE } from "./app-local/tarjetas-cliente.mjs";
 import { pesos } from "./pesos.mjs";
 import { desescapar } from "../../tests/herramientas/board-household.mjs";
 import { NOMBRE_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
+import { countFilledButtons } from "../../tests/herramientas/arnes-reglas.mjs";
 
 process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "libro-telefono-candados-"));
 after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true }));
@@ -123,9 +124,9 @@ function conAbuela(h) {
   h.hacer(MAC, { acto: "persona-anadir", nombre: "Abuela" });
   h.hacer(MAC, { acto: "gasto-anotar", fecha: "2026-10-05", concepto: "Medicina", categoria: "sin-categoria", centavos: 600000, pagador_id: 4, prueba: "dicho", reparto: [1, 2, 3, 4] }, "2026-10-05T16:00:00Z");
 }
-/** The steps of «Saldos» as `[de, a, cifra, botón]`, and each step's form. */
-const pasosDe = (html) => [...html.matchAll(/<li><b>([^<]+) → ([^<]+)<\/b><span>([^<]+)<\/span>(?:<form class="pd-acto" method="post" action="([^"]+)">([\s\S]*?)<button[^>]*>([^<]*)<\/button><\/form>)?<\/li>/g)]
-  .map((m) => ({ fila: [m[1], m[2], m[3], m[6] ? desescapar(m[6]) : null], accion: m[4], campos: m[5] ? ocultos(m[5]) : null }));
+/** The steps of «Saldos» as `[de, a, cifra, botón]`, each step's form, and whether its button is the filled one. */
+const pasosDe = (html) => [...html.matchAll(/<li><b>([^<]+) → ([^<]+)<\/b><span>([^<]+)<\/span>(?:<form class="pd-acto" method="post" action="([^"]+)">([\s\S]*?)<button class="([^"]*)"[^>]*>([^<]*)<\/button><\/form>)?<\/li>/g)]
+  .map((m) => ({ fila: [m[1], m[2], m[3], m[7] ? desescapar(m[7]) : null], accion: m[4], campos: m[5] ? ocultos(m[5]) : null, lleno: /\bis-filled\b/.test(m[6] ?? "") }));
 
 test("a shared book's phone opens on its cards: the template asks who paid, others' expenses wait for review and «Tu posición» closes the deck", async (t) => {
   const h = await casa(t);
@@ -397,8 +398,11 @@ test("on the phone a shared book has no finance pages: an old address lands on i
 test("«Ya le pagó» notes a payment to someone who cannot say «Ya me pagó»: whoever administers for anyone, the payer for themselves", async (t) => {
   const h = await casa(t);
   conAbuela(h);
-  const deAna = pasosDe((await h.pedir(ANA, "GET", RUTAS.libroSaldos)).cuerpo);
+  const hoja = (await h.pedir(ANA, "GET", RUTAS.libroSaldos)).cuerpo, deAna = pasosDe(hoja);
   assert.deepEqual(deAna.map((x) => x.fila), [["Carla", "Abuela", "$2,300", "Ya le pagó"], ["Beto", "Abuela", "$1,700", "Ya le pagó"], ["Ana", "Abuela", "$500", "Ya le pagué"]]);
+  // The sheet keeps one filled button, on her own step; the others stay secondary.
+  assert.deepEqual(deAna.map((x) => x.lleno), [false, false, true]);
+  assert.equal(countFilledButtons(hoja), 1);
   assert.deepEqual(pasosDe((await h.pedir(BETO, "GET", RUTAS.libroSaldos)).cuerpo).map((x) => x.fila[3]), [null, "Ya le pagué", null]);
   const carla = deAna[0];
   const r = await h.pedir(ANA, "POST", carla.accion, { cuerpo: { ...carla.campos, volver: "saldos" } });

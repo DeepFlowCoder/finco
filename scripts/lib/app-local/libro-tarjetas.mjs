@@ -276,7 +276,7 @@ const ESTADO_DE_PAGO = Object.freeze({ dicho: "dicho, ya cuenta", confirmado: "c
 /**
  * «Saldos»: the total noted, each person's put, share and balance, the fund's line with what can be noted about it, the
  * payments that leave everyone even (with «Ya me pagó» for the receiver, or «Ya le pagó» for a receiver who cannot say it,
- * when the judge accepts it) and this month's movements.
+ * when the judge accepts it, only one of them filled) and this month's movements.
  */
 export function saldosDelLibro({ estado, persona, via, rol, hoy, lista = [] }) {
   const actor = { persona, via }, { yo } = quienSoy(estado, persona), n = nombres(estado, lista), c = cuentas(estado), escribe = ESCRIBEN.includes(rol);
@@ -300,8 +300,11 @@ export function saldosDelLibro({ estado, persona, via, rol, hoy, lista = [] }) {
     const campos = propio ?? porOtro, j = campos && juzgado(campos);
     const dicho = propio ? "Ya me pagó" : x.de === yo?.id ? "Ya le pagué" : "Ya le pagó";
     return { de: n.id(x.de), a: x.a === yo?.id ? "tú" : n.id(x.a), cifra: dinero(x.centavos),
-      ...(j ? { boton: { tipo: "acto", texto: dicho, lleno: true, campos: texto({ ...campos, token: j.token }) } } : {}) };
+      ...(j ? { boton: { tipo: "acto", texto: dicho, lleno: false, campos: texto({ ...campos, token: j.token }) } } : {}) };
   });
+  // The sheet holds one filled button (docs/design-language.md): the person's own step, else the first that has a button.
+  const lleno = pasos.find((p, i) => p.boton && yo && [c.pasos[i].de, c.pasos[i].a].includes(yo.id)) ?? pasos.find((p) => p.boton);
+  if (lleno) lleno.boton.lleno = true;
   // The fund's own notes, each offered only when the judge would accept it: what the person put in, and, for whoever
   // administers, what the fund gave back and to whom. The amount is typed, so the save simulates it again.
   const gente = genteDelLibro(estado);

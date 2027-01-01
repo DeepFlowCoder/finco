@@ -99,7 +99,7 @@ function saldos(s) {
   const gente = s.personas.map((p) => fila(`${esc(p.nombre)}${p.yo ? " (tú)" : ""}${p.retirada ? " · ya no está" : ""}`, `puso ${esc(p.puso)} · le tocan ${esc(p.toca)}<br><b>${esc(p.saldo)}</b>`)).join("")
     + s.fondo.map((f) => `<li data-fondo><b>${esc(f.nombre)}</b><span>${esc(f.frase)}</span></li>`).join("");
   const pasos = s.pasos.length
-    ? `<ul class="lb-filas">${s.pasos.map((x) => fila(`${esc(x.de)} → ${esc(x.a)}`, esc(x.cifra), x.boton ? `<form class="pd-acto" method="post" action="${RUTAS.libroActo}">${campos(x.boton.campos)}${oculto("volver", "saldos")}<button class="k-boton is-filled" type="submit">${esc(x.boton.texto)}</button></form>` : "")).join("")}</ul>`
+    ? `<ul class="lb-filas">${s.pasos.map((x) => fila(`${esc(x.de)} → ${esc(x.a)}`, esc(x.cifra), x.boton ? `<form class="pd-acto" method="post" action="${RUTAS.libroActo}">${campos(x.boton.campos)}${oculto("volver", "saldos")}<button class="k-boton${x.boton.lleno ? " is-filled" : ""}" type="submit">${esc(x.boton.texto)}</button></form>` : "")).join("")}</ul>`
     : `<p class="tj-detalle">Están a mano.</p>`;
   const mes = s.mes.movimientos.length
     ? `<ul class="lb-filas">${s.mes.movimientos.map((m) => `<li${m.cuenta ? "" : " data-no-cuenta"}><b>${esc(m.texto)}</b><span>${esc(m.cifra)} · ${fecha(m.fecha)} · ${esc(m.estado)}</span></li>`).join("")}</ul>`
