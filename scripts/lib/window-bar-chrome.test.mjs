@@ -16,7 +16,7 @@ import { frameReports } from "../../tests/herramientas/chrome-frames.mjs";
 import { inTheWindow } from "../../tests/herramientas/stop-below-the-bar.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
 import { conControlDeMontos, controlDeMontos } from "./app-local/montos-ocultos.mjs";
-import { controlDeActualizar, conVersionEnCabeza, pagina, versionDeCabeza } from "./app-local/pantallas/marco.mjs";
+import { conHogarEnCabeza, controlDeActualizar, conVersionEnCabeza, pagina, versionDeCabeza } from "./app-local/pantallas/marco.mjs";
 import { caraEnLaMac } from "./app-local/pantallas/quien.mjs";
 import { registrarInstalacion } from "./instalaciones-hogar.mjs";
 
@@ -30,6 +30,8 @@ const INSTALLED = { estado: "instalada", version: "v1.12.3", desde: "2026-11-20"
 const EDITED = { estado: "adelantada", version: "v1.12.3", cambios: 12, sucio: true };
 const CAPTAIN = { persona: "titular", nombre: "Capitán sintético", rol: "capitan" };
 const PARTNER = { persona: "pareja", nombre: "Pareja sintética", rol: "escritura" };
+// An invented household name long enough to be cut in every window narrower than the widest.
+const LONG_NAME = "Casa de mis padres y mis hermanos";
 
 const CHIP = /<a class="version"[^>]*>[\s\S]*?<\/a>/;
 const CONTROL = /<a class="actualizar[^"]*"[^>]*>[\s\S]*?<\/a>/;
@@ -135,10 +137,12 @@ test("the window's bar never overlaps or spills after «¿Quién eres?», for th
   });
 });
 
-test("a bar with no sections, a shared book's, keeps one row at every width", async (t) => {
+test("a bar with no sections, a shared book's, never overlaps or spills with the household's name", async (t) => {
   const page = pagina({ titulo: "Tus tarjetas", encabezado: "Tus tarjetas", cuerpo: "<p>Sin tarjetas.</p>", soloTarjetas: true });
-  const drawn = conControlDeMontos(conVersionEnCabeza(page, INSTALLED), controlDeMontos({ oculto: false, volver: RUTAS.tarjetas, enBarra: true }));
+  // The window names every household, a shared book too, as the dispatch composes it (conHogarEnCabeza).
+  const drawn = conHogarEnCabeza(conControlDeMontos(conVersionEnCabeza(page, INSTALLED), controlDeMontos({ oculto: false, volver: RUTAS.tarjetas, enBarra: true })), LONG_NAME);
   assert.doesNotMatch(drawn, /class="destino"/, "the bar has no sections");
+  assert.match(drawn, /<a class="hogar-cabeza"/, "the bar names the household");
   await assertTheBarFits(t, "a shared book", inTheWindow(drawn));
 });
 
@@ -149,8 +153,7 @@ test("the window's bar never overlaps or spills with the household's name, with 
     process.env.FC_LISTA_INSTALACIONES = join(mac, "lista", "instalaciones.json");
     process.env.FC_CANDADOS_RAIZ = join(mac, "candados");
     try {
-      // Long enough to be cut in every window narrower than the widest.
-      registrarInstalacion(process.env.FC_LISTA_INSTALACIONES, { carpeta: dir, nombre: "Casa de mis padres y mis hermanos", fila: 1 });
+      registrarInstalacion(process.env.FC_LISTA_INSTALACIONES, { carpeta: dir, nombre: LONG_NAME, fila: 1 });
       const page = board(app, dir, rutas);
       assert.match(page, /<a class="hogar-cabeza"/, "the bar names the household");
       await assertTheBarFits(t, "the name with edited code", inTheWindow(withChip(page, EDITED)));
