@@ -16,6 +16,11 @@ after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true 
 const carpetaDeLlegada = process.cwd();
 process.chdir(mkdtempSync(join(tmpdir(), "a1-carpeta-")));
 after(() => { const propia = process.cwd(); process.chdir(carpetaDeLlegada); rmSync(propia, { recursive: true, force: true }); });
+// A household list of its own names `uno`, so each notice below says who saved by name (off the list it would read
+// «Otra persona registrada», like the requester's); the children inherit it through `envDe`.
+process.env.FC_HOGAR_DIR = mkdtempSync(join(tmpdir(), "a1-hogar-"));
+writeFileSync(join(process.env.FC_HOGAR_DIR, "personas.json"), JSON.stringify([{ login: "uno@ejemplo.test", persona: "uno", nombre: "Uno", rol: "escritura" }]));
+after(() => rmSync(process.env.FC_HOGAR_DIR, { recursive: true, force: true }));
 import { autorDeEscritura, conEscritura, entornoDeEscritura, RUTA_REGISTRO, ultimoAutor } from "./escritura-real.mjs";
 import { tomarCandados, rutaDelCandado } from "./candado-escritura.mjs";
 import { armarPlan, aplicarPlan } from "./acciones/comun.mjs";
@@ -61,7 +66,7 @@ test("A1 CLI contra CLI: el segundo rechaza antes de abrir el libro; libera al s
   try {
     const segundo = alta(dir, envDe(dir, "dos:mac"));
     assert.equal(segundo.status, 1);
-    assert.match(segundo.stderr, /escritura-en-curso.*uno está guardando/);
+    assert.match(segundo.stderr, /escritura-en-curso.*Uno está guardando/);
     const otroTemporal = alta(dir, { ...envDe(dir, "dos:mac"), TMPDIR: dir });
     assert.equal(otroTemporal.status, 1, "TMPDIR no cambia la exclusión del mismo recurso");
     const duplicado = spawnSync(process.execPath, ["--input-type=module", "-e", `import {registrarInvocacionEscritura} from ${JSON.stringify(modulo)}; registrarInvocacionEscritura('ingesta');`, "--", "worker", "--db", join(dir, "otro.sqlite"), "--db", join(dir, "libro.sqlite")], { env: envDe(dir, "dos:mac"), cwd: dir, encoding: "utf8" });
@@ -106,7 +111,7 @@ test("A1 dos actos sobre la misma huella: sólo el primero escribe; el segundo n
   const segundo = aplicarPlan(plan, { token: plan.token });
   assert.equal(segundo.motivo, "simulacion-caducada");
   assert.equal(segundo.autor.quien, "uno");
-  assert.match(segundo.glosa, /uno guardó/);
+  assert.match(segundo.glosa, /^Uno guardó un cambio desde otro dispositivo: /, "its device `terminal` is none the history names");
   assert.deepEqual(readFileSync(ruta), antes);
   conEscritura([ruta], { quien: "dos:mac", acto: "regla.guardar" }, () => ({ ok: true }));
   assert.equal(ultimoAutor([ruta]).quien, "uno", "un no-op no se atribuye el cambio anterior");
@@ -141,7 +146,7 @@ test("A1 app contra terminal: 409 con autor antes de leer; GET y simulación no 
     const antes = readFileSync(ctx.rutas.db);
     const r = await manejar({ metodo: "POST", ruta: "/grupos/guardar", cuerpo: { quien: "forjado:mac" }, ctx });
     assert.equal(r.codigo, 409);
-    assert.match(r.cuerpo, /uno está guardando/);
+    assert.match(r.cuerpo, /Uno está guardando/);
     assert.doesNotMatch(r.cuerpo, /forjado/);
     assert.deepEqual(readFileSync(ctx.rutas.db), antes);
     assert.equal((await manejar({ metodo: "GET", ruta: "/grupos", ctx })).codigo, 200);
@@ -160,7 +165,7 @@ test("A1 dos guardados en la app: el 409 nombra al último autor y no guarda el 
   const antes = readFileSync(ctx.rutas.sesion);
   const repetido = await manejar({ metodo: "POST", ruta: "/grupos/guardar", cuerpo, ctx: { ...ctx, quien: "dos:mac" } });
   assert.equal(repetido.codigo, 409);
-  assert.match(repetido.cuerpo, /uno guardó un cambio/);
+  assert.match(repetido.cuerpo, /Uno guardó un cambio desde la Mac/);
   assert.deepEqual(readFileSync(ctx.rutas.sesion), antes);
 }));
 
@@ -173,7 +178,7 @@ test("A1 SIGKILL: el candado huérfano se declara y no se roba", { timeout: 1500
   try {
     const r = alta(dir, env);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /uno dejó un candado sin un proceso verificable/);
+    assert.match(r.stderr, /Uno dejó un candado sin un proceso verificable/);
     assert.equal(existsSync(join(dir, "libro.sqlite")), false);
   } finally {
     // Sólo basura de ESTA fixture, tras comprobar que el proceso sintético murió.

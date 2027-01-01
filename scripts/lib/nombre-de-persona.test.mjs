@@ -73,6 +73,18 @@ test("el aviso de conflicto y el historial dicen el nombre registrado, escapado"
       assert.match(textoDeConflicto(autor, { enCurso: true }), new RegExp(`^${nombre} está guardando un cambio\\.`), String(quien));
       assert.match(textoDeConflicto(autor, { enCurso: true, huerfano: true }), new RegExp(`^${nombre} dejó un candado`), String(quien));
     }
+    // A person the list does not hold reads as in the change history, never by their id.
+    for (const opciones of [{}, { enPalabras: true }, { enCurso: true }, { enCurso: true, huerfano: true }]) {
+      const texto = textoDeConflicto({ quien: "luis", dispositivo: "mac" }, opciones);
+      assert.match(texto, /^Otra persona registrada (guardó|está|dejó) /, JSON.stringify(opciones));
+      assert.doesNotMatch(texto, /luis/, JSON.stringify(opciones));
+    }
+    // The device in words: the history's devices by name, any other as the history says it; the shared book's own save names none.
+    for (const [dispositivo, desde] of [["mac", " desde la Mac"], ["telefono", " desde el teléfono"], ["laptop", " desde la laptop"], ["app", " desde otro dispositivo"], ["d-1", " desde otro dispositivo"]]) {
+      assert.ok(textoDeConflicto({ quien: "titular", dispositivo }, { enPalabras: true }).startsWith(`Alma guardó un cambio${desde}: pulsa otra vez`), dispositivo);
+      assert.ok(textoDeConflicto({ quien: "titular", dispositivo }).startsWith(`Alma guardó un cambio${desde}: vuelve a simular`), dispositivo);
+    }
+    assert.ok(textoDeConflicto({ quien: "hogar", dispositivo: "hogar" }).startsWith("El libro compartido guardó un cambio: vuelve a simular"));
     const html = paginaHistorial({ historial: { registros: [{ inicio: "2026-01-02T03:04:05Z", accion: "editar", entidad: "meta", quien: "pareja", dispositivo: "mac", via: "app-local", resultado: "guardado" }], total: 1, pagina: 1, paginas: 1 } }, personasDelHogar());
     assert.ok(html.includes("Beto &lt;b&gt;"), "no mostró el nombre escapado");
     assert.ok(!html.includes("Beto <b>"));

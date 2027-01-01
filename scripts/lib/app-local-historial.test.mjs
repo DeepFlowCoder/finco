@@ -94,6 +94,9 @@ test("A2 names every household person from the household list, not only titular 
     filaHistorial({ quien: "carla", dispositivo: "telefono", via: "hogar" }),
     filaHistorial({ quien: "cfo", dispositivo: "mac", via: "app-local" }),
     filaHistorial({ quien: "dani", dispositivo: "telefono", via: "hogar" }),
+    // The shared book finishing a save of its own and a writer it could not name are not people on the list.
+    filaHistorial({ quien: "hogar", dispositivo: "hogar", via: "hogar" }),
+    filaHistorial({ quien: "desconocido", dispositivo: "mac", via: "terminal" }),
   ]));
   const r = f.pedir();
   assert.equal(r.codigo, 200);
@@ -101,6 +104,8 @@ test("A2 names every household person from the household list, not only titular 
   assert.match(r.cuerpo, /Carla · Teléfono · App del hogar/);
   assert.match(r.cuerpo, /Tu CFO · Mac · App de la Mac/);
   assert.match(r.cuerpo, /Otra persona registrada · Teléfono · App del hogar/, "a person no longer on the list");
+  assert.match(r.cuerpo, /El libro compartido · Otro dispositivo · App del hogar/, "the shared book's own save");
+  assert.match(r.cuerpo, /Otra sesión · Mac · Terminal/, "a writer the shared book could not name");
   assert.doesNotMatch(r.cuerpo, /dani/, "the log's id reached the page");
 });
 

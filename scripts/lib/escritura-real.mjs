@@ -27,7 +27,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tomarCandados, claveDeRecurso } from "./candado-escritura.mjs";
 import { nombreDePersonaEnDisco } from "./nombre-de-persona-disco.mjs";
-import { NOMBRES_DE_QUIEN_GUARDA } from "./nombres-del-hogar.mjs";
+import { NOMBRES_DE_QUIEN_GUARDA, NOMBRES_DEL_HISTORIAL, nombreDeQuienNoEsPersona, desdeDondeGuarda } from "./nombres-del-hogar.mjs";
 import { exigirEsquemaDeRuta, MOTIVO_ESQUEMA, GLOSA_ESQUEMA } from "./guardia-esquema.mjs";
 import { rutaAnterior, rutaHogar } from "./hogar-unidad.mjs";
 import { retainedPath } from "./volumen-estado.mjs";
@@ -124,19 +124,20 @@ export function ultimoAutor(rutas) {
  * The default keeps the terminal's and the older screens' words.
  */
 export function textoDeConflicto(autor, { enCurso = false, huerfano = false, enPalabras = false } = {}) {
-  // The name opens every sentence, so each writer's words are written once, capitalized.
+  // The name opens every sentence, so each writer's words are written once, capitalized. As in the change history, a
+  // person the list does not hold reads «Otra persona registrada»: the log's id never reaches the notice.
   const quien = autor?.quien;
-  const nombre = (Object.hasOwn(NOMBRES_DE_QUIEN_GUARDA, quien) ? NOMBRES_DE_QUIEN_GUARDA[quien] : null)
-    ?? nombreDePersonaEnDisco(quien) ?? quien ?? NOMBRES_DE_QUIEN_GUARDA.desconocido;
+  const nombre = quien == null ? NOMBRES_DE_QUIEN_GUARDA.desconocido
+    : nombreDeQuienNoEsPersona(quien) ?? nombreDePersonaEnDisco(quien) ?? NOMBRES_DEL_HISTORIAL.quien.otra;
   if (huerfano) return `${nombre} dejó un candado sin un proceso verificable. Revisa el proceso en la Mac antes de retirar el candado; no se guardó nada.`;
   if (enPalabras) {
     return enCurso ? `${nombre} está guardando un cambio. Espera a que termine y vuelve a intentarlo.`
-      : autor ? `${nombre} guardó un cambio desde ${autor.dispositivo}: pulsa otra vez el botón para ver qué cambiaría antes de guardar.`
+      : autor ? `${nombre} guardó un cambio${desdeDondeGuarda(autor.dispositivo)}: pulsa otra vez el botón para ver qué cambiaría antes de guardar.`
         : "No hay autor registrado para el cambio que invalidó lo que viste. Pulsa otra vez el botón.";
   }
   return enCurso
     ? `${nombre} está guardando un cambio. Espera a que termine y vuelve a simular.`
-    : autor ? `${nombre} guardó un cambio desde ${autor.dispositivo}: vuelve a simular antes de guardar.`
+    : autor ? `${nombre} guardó un cambio${desdeDondeGuarda(autor.dispositivo)}: vuelve a simular antes de guardar.`
       : "No hay autor registrado para el cambio que invalidó esta simulación. Vuelve a simular.";
 }
 
