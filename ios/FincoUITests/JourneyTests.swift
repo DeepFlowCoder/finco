@@ -1401,23 +1401,21 @@ final class JourneyTests: XCTestCase {
     /// Taps a link of the door's page until `opened` holds, tapping again while the page never began to follow it. In
     /// one CI run the page's process answered the journey's checks slowly for over a minute after a start, one check in
     /// 29.5 s, and a tap on «Hechas» in that time started no load: the app's record still named the process of the page
-    /// before, where a load that starts reads 0. A load that started is left to finish.
+    /// before, where a load that starts reads 0. That record is read once, with the page's load finished, and again
+    /// just before each new tap, after the slow check of the link, so a load that started is left to finish.
     private func follow(_ link: XCUIElement, until opened: () -> Bool, timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            let shown = pageProcess()
+        guard let shown = waitPageProcess(timeout: timeout) else {
+            XCTFail("the page shown named no process, so a tap on its link cannot be told to have started a load")
+            return false
+        }
+        while true {
             link.tap()
             let again = min(deadline, Date().addingTimeInterval(10))
-            while Date() < again {
-                if opened() { return true }
-                if pageProcess() != shown {
-                    while Date() < deadline && !opened() { Thread.sleep(forTimeInterval: 0.5) }
-                    return opened()
-                }
-                Thread.sleep(forTimeInterval: 0.5)
-            }
-            guard link.exists else { break }
+            while Date() < again && pageProcess() == shown && !opened() { Thread.sleep(forTimeInterval: 0.5) }
+            guard Date() < deadline, link.exists, pageProcess() == shown, !opened() else { break }
         }
+        while Date() < deadline && !opened() { Thread.sleep(forTimeInterval: 0.5) }
         return opened()
     }
 
