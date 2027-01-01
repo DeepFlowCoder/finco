@@ -223,7 +223,8 @@ test("varias-personas: falsador del juez de quién entra: dos administradores, n
     [capitan, integrante("a".repeat(33), "lectura")],
     [capitan, ...Array.from({ length: 12 }, (_, i) => integrante(`p${i}`, "lectura"))],
     // FINC-382: ids the code gives an author that is not a person; the history and the save notice would name that person for it.
-    ...["cfo", "hogar", "desconocido", "otra", "sin-registro"].map((id) => [capitan, integrante(id, "lectura")]),
+    // And «Aparatos»'s word for adding a person, which would leave that person impossible to edit there.
+    ...["cfo", "hogar", "desconocido", "otra", "sin-registro", "nueva"].map((id) => [capitan, integrante(id, "lectura")]),
   ]) {
     assert.ok(validarPersonas(lista).length, JSON.stringify(lista.map((p) => p.persona)));
     assert.equal(personaDeLogin("hermana@example.invalid", lista).ok, false);
