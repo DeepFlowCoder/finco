@@ -22,7 +22,7 @@ const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
 /** The Mac window's dispatch for the household at `dir`, as the person chosen in «¿Quién eres?» (`<persona>:mac`). */
 function ventana(dir, rutaLibro, persona = "titular") {
   const rutas = { db: rutaLibro, local: join(dir, "config/local.json"), store: join(dir, "data/reclasificaciones.json"), sesion: join(dir, "data/sesion.json"),
-    etiquetas: join(dir, "data/etiquetas.json"), taxonomia: join(RAIZ, "taxonomy.json") };
+    etiquetas: join(dir, "data/etiquetas.json"), taxonomia: join(RAIZ, "taxonomy.json"), ocultarMontos: join(dir, "data/ocultar-montos") };
   const ctx = { rutas, raiz: dir, hoy: "2026-12-15", ahora: new Date("2026-12-15T18:00:00Z"), apagar() { throw new Error("nothing here shuts the app down"); }, quien: `${persona}:mac` };
   return (metodo, direccion, cuerpo = {}) => {
     // As a browser asks: the fragment stays in the window, the query goes to the app.
@@ -36,7 +36,10 @@ const barra = (html) => ({
   secciones: [...(/<nav aria-label="Secciones"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? "").matchAll(/<a class="destino" href="([^"]+)"/g)].map((m) => m[1]),
   marca: /<a class="marca" href="([^"]+)"/.exec(html)?.[1],
 });
-const barraDelLibro = (html, pagina) => assert.deepEqual(barra(html), { secciones: [], marca: RUTAS.tarjetas }, `${pagina}: the bar offers finance sections`);
+const barraDelLibro = (html, pagina) => {
+  assert.deepEqual(barra(html), { secciones: [], marca: RUTAS.tarjetas }, `${pagina}: the bar offers finance sections`);
+  assert.doesNotMatch(html, /Finanzas del hogar/, `${pagina}: the page calls the book «Finanzas del hogar»`);
+};
 const botones = (html) => [...html.matchAll(/<form class="pd-acto" method="post" action="([^"]+)">([\s\S]*?)<\/form>/g)].map((m) => ({
   accion: m[1], texto: desescapar(/<button[^>]*>([^<]*)<\/button>/.exec(m[2])[1]),
   campos: Object.fromEntries([...m[2].matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)">/g)].map((c) => [desescapar(c[1]), desescapar(c[2])])),
@@ -97,7 +100,51 @@ test("in a shared book every finance page leads to the cards, every finance act 
     barraDelLibro(r.cuerpo, clave);
   }
   assert.equal(huella(), antes, "a finance act wrote to the book's ledger");
-  for (const ruta of [RUTAS.hogares, RUTAS.aparatos, RUTAS.registro, "/no-hay-nada-aqui"]) barraDelLibro((await mac("GET", ruta)).cuerpo, ruta);
+  for (const ruta of [RUTAS.hogares, RUTAS.aparatos, RUTAS.registro, RUTAS.novedades, "/no-hay-nada-aqui"]) barraDelLibro((await mac("GET", ruta)).cuerpo, ruta);
+  for (const ruta of [RUTAS.hogares, RUTAS.aparatos, RUTAS.novedades]) assert.match((await mac("GET", ruta)).cuerpo, /<p class="k-ceja">Libro compartido<\/p>/, ruta);
+});
+
+test("with «Ocultar montos» on, a shared book's window never leads to the board it does not have, and «Mostrar montos» returns to the cards", async () => {
+  const a = casaConGasto();
+  const mac = ventana(a.dir, a.ctx.rutaLibro);
+  const aviso = (html) => /<section[^>]*data-montos-ocultos>[^]*?<\/section>/.exec(html)?.[0];
+  const vueltas = (html) => [...html.matchAll(/<input type="hidden" name="volver" value="([^"]*)">/g)].map((m) => m[1]);
+  const sinTablero = (html, pagina) => {
+    assert.ok(!html.includes(`href="${RUTAS.tablero}"`), `${pagina}: a link to the board`);
+    assert.doesNotMatch(aviso(html), /tablero/i, `${pagina}: the notice speaks of a board`);
+    barraDelLibro(html, pagina);
+  };
+  // A way back the app does not know falls back to the household's first page: the cards.
+  const ocultar = await mac("POST", RUTAS.montos, { ocultar: "1", volver: "//otro-sitio" });
+  assert.equal(ocultar.codigo, 303);
+  assert.equal(ocultar.cabeceras.location, RUTAS.tarjetas);
+  const tarjetas = await mac("GET", `${RUTAS.tarjetas}?vista=lista`);
+  assert.equal(tarjetas.codigo, 200);
+  assert.ok(aviso(tarjetas.cuerpo), "the cards answer the notice while hidden");
+  assert.doesNotMatch(tarjetas.cuerpo, /data-libro-hoja/, "the book is not drawn while hidden");
+  assert.deepEqual([...new Set(vueltas(tarjetas.cuerpo))], [`${RUTAS.tarjetas}?vista=lista`], "«Mostrar montos» returns to the page asked for");
+  sinTablero(tarjetas.cuerpo, "the cards");
+  // A form is not carried out while hidden, and both «Mostrar montos» of its notice go back to the cards.
+  const huella = () => createHash("sha256").update(readFileSync(a.ctx.rutaLibro)).digest("hex");
+  const antes = huella();
+  const acto = await mac("POST", RUTAS.libroActo, { acto: "gasto-dudar", id: "1", token: "0".repeat(64) });
+  assert.equal(acto.codigo, 409);
+  assert.match(aviso(acto.cuerpo), /No hice lo que pediste y no guardé nada/);
+  assert.deepEqual([...new Set(vueltas(acto.cuerpo))], [RUTAS.tarjetas]);
+  sinTablero(acto.cuerpo, "a form sent while hidden");
+  assert.equal(huella(), antes, "a form sent while hidden wrote to the book's ledger");
+  const mostrar = await mac("POST", RUTAS.montos, { ocultar: "0", volver: vueltas(acto.cuerpo)[0] });
+  assert.equal(mostrar.cabeceras.location, RUTAS.tarjetas);
+  assert.match((await mac("GET", RUTAS.tarjetas)).cuerpo, /data-libro-hoja="tarjetas"/, "the cards are drawn again once the amounts are shown");
+});
+
+test("the installed app says what the household is: a shared book's manifest names the book, and opens on its cards", async () => {
+  const a = casaConGasto();
+  const libro = JSON.parse((await ventana(a.dir, a.ctx.rutaLibro)("GET", RUTAS.manifiesto)).cuerpo);
+  assert.equal(libro.description, "Libro compartido");
+  assert.equal(libro.start_url, RUTAS.tarjetas);
+  const finanzas = casa();
+  assert.equal(JSON.parse((await ventana(finanzas, join(finanzas, "data/base_datos/ledger.sqlite"))("GET", RUTAS.manifiesto)).cuerpo).description, "Finanzas del hogar");
 });
 
 test("a shared book's «Tu registro» in the Mac window is «Tus datos» alone: export, import, the earlier copy and the volume check, no accounts", async () => {

@@ -1,7 +1,7 @@
 // «Ocultar montos» of the Mac window: the control of the top bar and the page it sends the person back to. With the mode
 // on, the dispatcher (`app.mjs`) serves only the board, drawn as the phones' projection without amounts, and answers every
-// other page with a notice that carries none of that page's data (`pantallas/montos-ocultos.mjs`). The mode itself is a
-// file on this Mac (`acciones/montos.mjs`); nothing here touches disk.
+// other page (every page of a shared book, which has no board) with a notice that carries none of that page's data
+// (`pantallas/montos-ocultos.mjs`). The mode itself is a file on this Mac (`acciones/montos.mjs`); nothing here touches disk.
 import { esc } from "../pagina-local.mjs";
 import { RUTAS } from "./contrato.mjs";
 
@@ -10,12 +10,12 @@ export const MARCA_DE_MONTOS = "<!--fc-montos-->";
 
 /**
  * The page the toggle sends the person back to: the path and the query they were on, so a filter they chose
- * stays. Only a path of this app is accepted (never a host, never `//`), otherwise the board.
+ * stays. Only a path of this app is accepted (never a host, never `//`), otherwise `inicio`, the household's own first page.
  */
-export function destinoDeVuelta(volver, conocidas) {
-  if (typeof volver !== "string" || !volver.startsWith("/") || volver.startsWith("//") || /[\\\r\n]/.test(volver)) return RUTAS.tablero;
+export function destinoDeVuelta(volver, conocidas, inicio) {
+  if (typeof volver !== "string" || !volver.startsWith("/") || volver.startsWith("//") || /[\\\r\n]/.test(volver)) return inicio;
   const ruta = volver.split(/[?#]/)[0];
-  return conocidas.includes(ruta) ? volver : RUTAS.tablero;
+  return conocidas.includes(ruta) ? volver : inicio;
 }
 
 // The icon names what the button does, as a password field's eye does: the struck eye hides, the open eye shows.

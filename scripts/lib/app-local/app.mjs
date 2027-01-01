@@ -43,7 +43,7 @@ import { RUTEO_REGLAS } from "./rutas/reglas.mjs";
 import { RUTEO_APLICAR } from "./rutas/aplicar.mjs";
 import { RUTEO_TABLERO } from "./rutas/tablero.mjs";
 import { RUTEO_TARJETAS } from "./rutas/tarjetas.mjs";
-import { RUTEO_LIBRO, despacharLibro, conBarraDelHogar } from "./rutas/libro.mjs";
+import { RUTEO_LIBRO, despacharLibro, conBarraDelHogar, esLibroCompartido, inicioDelHogar } from "./rutas/libro.mjs";
 import { tipoDelHogar } from "../acciones/libro.mjs";
 import { RUTEO_PREPARADOS } from "./rutas/preparados.mjs";
 import { RUTEO_PAGOS } from "./rutas/pagos.mjs";
@@ -176,20 +176,24 @@ function direccionDe(ruta, consulta) {
   return q ? `${ruta}?${q}` : ruta;
 }
 
-/** Hidden amounts: the routes of `CON_MONTOS_OCULTOS`, and those the table does not hold (404, 405, retired), answer as usual; the rest answer the notice. */
+/**
+ * Hidden amounts: the routes of `CON_MONTOS_OCULTOS`, and those the table does not hold (404, 405, retired), answer as usual; the rest
+ * answer the notice. A shared book has no board, so its notice offers no way to one, and a form's notice goes back to its cards.
+ */
 function manejarConMontosOcultos(peticion) {
-  const { metodo, ruta, consulta } = peticion;
+  const { metodo, ruta, consulta, ctx } = peticion;
   const clave = `${metodo} ${ruta}`;
   if (CON_MONTOS_OCULTOS.has(clave) || !RUTEO[clave]) return manejarConCandado(peticion);
-  if (metodo === "GET") return { codigo: 200, tipo: HTML, cuerpo: paginaDeMontosOcultos({ volver: direccionDe(ruta, consulta) }) };
-  return { codigo: 409, tipo: HTML, cuerpo: paginaDeMontosOcultos({ volver: RUTAS.tablero, noHecho: true }) };
+  const libro = esLibroCompartido(ctx);
+  if (metodo === "GET") return { codigo: 200, tipo: HTML, cuerpo: paginaDeMontosOcultos({ volver: direccionDe(ruta, consulta), libro }) };
+  return { codigo: 409, tipo: HTML, cuerpo: paginaDeMontosOcultos({ volver: inicioDelHogar(ctx), noHecho: true, libro }) };
 }
 
 /** The bar's control goes where `pagina()` left its placeholder: never on a phone, never where the Mac has no place to keep the mode. */
 function conMontos(r, { metodo, ruta, consulta, ctx }) {
   if (typeof r?.cuerpo !== "string") return r;
   const tieneLugar = ctx.via !== "hogar" && typeof ctx.rutas?.ocultarMontos === "string";
-  const volver = metodo === "GET" && RUTEO[`GET ${ruta}`] ? direccionDe(ruta, consulta) : RUTAS.tablero;
+  const volver = metodo === "GET" && RUTEO[`GET ${ruta}`] ? direccionDe(ruta, consulta) : inicioDelHogar(ctx);
   return { ...r, cuerpo: conControlDeMontos(r.cuerpo, tieneLugar ? controlDeMontos({ oculto: ctx.ocultarMontos, volver, enBarra: true }) : null) };
 }
 
