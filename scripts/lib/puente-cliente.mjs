@@ -1,6 +1,7 @@
 // puente-cliente — how this household asks the other installation of the same Mac, the shared book of the
 // administrator's parents, through that installation's own command (scripts/puente.mjs, FC-Entry 153). This side never
 // opens the other folder's files: it finds the folder in the Mac's list of installations and runs the other code there.
+// A household «Crear otro hogar» is still making (`hogares-mac.mjs`) has no code to run yet, so it is no other installation.
 //
 // The child gets a clean environment of four variables. Anything else of this process (FC_HOGAR_RAIZ, FC_RAIZ, a test's
 // NODE_TEST_CONTEXT, a token) would point the other code at this household or leak into it.
@@ -11,6 +12,7 @@ import { execFile } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FILAS_DE_HOGAR, carpetaDeFila, instalacionDe, rutaDeLaLista } from "./instalaciones-hogar.mjs";
+import { estaPorCrear } from "./hogares-mac.mjs";
 import { leerPersonas } from "./hogar-disco.mjs";
 import { ID_ADMINISTRADOR } from "./personas-hogar.mjs";
 import { ESPERA_MS, MAX_RESPUESTA_BYTES, VERSION_PUENTE, entradaInvalida, respuestaLeida } from "./puente-contrato.mjs";
@@ -26,8 +28,8 @@ const entornoDelPuente = (env = process.env) =>
 const negativa = (motivo) => ({ ok: false, motivo });
 
 /**
- * The other installation's folder: the row of the Mac's list that is not this one's. `null` when the list names none
- * (or cannot be read: a damaged list is never guessed past).
+ * The other installation's folder: the row of the Mac's list that is not this one's and is no longer being made. `null` when
+ * the list names none (or cannot be read: a damaged list is never guessed past).
  */
 function otraInstalacion({ raiz = RAIZ, ruta = rutaDeLaLista() } = {}) {
   if (!ruta) return null;
@@ -36,7 +38,7 @@ function otraInstalacion({ raiz = RAIZ, ruta = rutaDeLaLista() } = {}) {
     for (const { fila } of FILAS_DE_HOGAR) {
       if (fila === propia) continue;
       const carpeta = carpetaDeFila(fila, { ruta });
-      if (carpeta) return carpeta;
+      if (carpeta && !estaPorCrear(carpeta)) return carpeta;
     }
     return null;
   } catch { return null; }

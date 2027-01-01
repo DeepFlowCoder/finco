@@ -30,6 +30,9 @@ function estadoDeCarpeta(carpeta) {
   return existsSync(join(carpeta, MARCA_HOGAR_NUEVO)) ? "sin-terminar" : "listo";
 }
 
+/** Whether «Crear otro hogar» is still making the household at `carpeta`: its mark stays until the household is whole. */
+export const estaPorCrear = (carpeta) => estadoDeCarpeta(carpeta) === "sin-terminar";
+
 /** The kind a household still being created was asked to be, from its mark; null when the mark is missing or says nothing known. */
 export function tipoPorCrear(carpeta) {
   try {

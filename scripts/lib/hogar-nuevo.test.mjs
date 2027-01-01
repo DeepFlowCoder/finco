@@ -5,7 +5,9 @@
 //     the new folder as FINCO_CARPETA;
 //   · switching opens only a listed household that is whole, with its own package;
 //   · «Actualizar a vX» installs into each other household in turn through its own package, and one that fails keeps its version
-//     and says why, without stopping the next.
+//     and says why, without stopping the next;
+//   · a household still being made is no other installation to the bridge (FC-Entry 153): nothing runs there and the board
+//     shows nothing of it until it is whole.
 // Programs (`open`, `ditto`, the package's own programs) are stand-ins that record their calls. Every household is invented.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -18,6 +20,7 @@ import { registrarInstalacion } from "./instalaciones-hogar.mjs";
 import { MARCA_HOGAR_NUEVO, destinoDeFila } from "./hogares-mac.mjs";
 import { crearDesdeLaTerminal, pedirEnLaTerminal, prepararHogarNuevo } from "./hogar-nuevo.mjs";
 import { instalarEnLosDemas } from "./hogares-version.mjs";
+import { cuentaDelPuente, leerVistaDelPuente } from "./puente-cliente.mjs";
 
 const TMP = mkdtempSync(join(tmpdir(), "hogar-nuevo-"));
 process.env.FC_CANDADOS_RAIZ = join(TMP, "candados");
@@ -126,6 +129,19 @@ test("«Abrir» goes to a listed household that is whole, through its own finco.
   const aplicaciones = join(m.mac, "Applications");
   paquete(join(aplicaciones, "finco.app"));
   assert.deepEqual(destinoDeFila(1, { ruta: m.lista, aplicaciones }), { carpeta: realpathSync(m.raiz), nombre: "Casa propia sint", app: join(aplicaciones, "finco.app", "Contents", "MacOS", "finco") }, "a household made before this opens with the package in Aplicaciones");
+});
+
+test("while a household is still being made, the bridge finds no other installation and runs nothing in its folder", async () => {
+  const m = unaMac();
+  const { carpeta } = prepararHogarNuevo({ raiz: m.raiz, nombre: "Casa padres sint", tipo: "libro", ruta: m.lista });
+  const corridas = [];
+  const ejecutar = async (archivo, args) => { corridas.push([archivo, ...args]); return { error: null, stdout: "" }; };
+  const puente = { hogarDir: join(m.raiz, "data", "hogar"), raiz: m.raiz, ruta: m.lista, ejecutar };
+  assert.equal(cuentaDelPuente(puente), null);
+  assert.equal(await leerVistaDelPuente(puente), null, "the board draws no «Con tus hermanos» for a book not made yet");
+  assert.deepEqual(corridas, []);
+  rmSync(join(carpeta, MARCA_HOGAR_NUEVO));
+  assert.equal(cuentaDelPuente(puente), TITULAR.login, "once whole, it is the installation the bridge asks");
 });
 
 test("«Actualizar a vX» installs into each other household through its own package, and one that fails keeps its version and says why", () => {
