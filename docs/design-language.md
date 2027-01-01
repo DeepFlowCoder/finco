@@ -92,8 +92,10 @@ mould in the page's first comment when you add one, and let the rules in the nex
   strip «Hoy llevas N de M»: a bar of what the person resolved today out of that plus every card left, today's answers
   under it, and a closing line once the lane is empty). A card holds, top to bottom, its state and its
   judge, the title, the figure with its source, whom it waits for («Espera a <name>» or «Cuenta del hogar») and its
-  actions with the one filled button last. One card shows at a time with «1 de N» and previous/next links, or a list;
-  «Hechas» keeps what was resolved, who did it and «Deshacer» where the act allows. The read role sees the same cards
+  actions with the one filled button last. One card shows at a time with «1 de N» and previous/next links, or a list,
+  where only the first card that asks for something keeps its filled button and the others draw theirs with a border; a
+  save waiting on a card or the reply to the person's message takes the fill instead. The message box's «Enviar» is
+  tinted and its clip's «Subir el PDF» has a border: neither is filled. A shared book's page follows the same rule. «Hechas» keeps what was resolved, who did it and «Deshacer» where the act allows. The read role sees the same cards
   with no buttons. Every other page opens with «← Tus tarjetas» instead of a bottom bar.
 - **Act form.** One action the person takes now, such as recording a payment or a purchase. Its first
   screen holds the form's fields and the one filled button that does the act. The choice of the
@@ -130,7 +132,9 @@ on the first-run pages and one full household (`scripts/lib/arnes-visual.test.mj
 them on the whole export (`tests/herramientas/arnes-visual.mjs` writes `rules.json`).
 
 - One `h1` per page.
-- At most one `button.is-filled` per page.
+- At most one filled button per page: a `k-boton is-filled`, or a button whose class the page's CSS paints with the
+  solid accent in a rule of its own (`.tj-enviar{background:var(--t-acento)}` counts; a fill that depends on the rest of
+  the page, such as `is-preview`, does not).
 - A page with the top bar marks one destination with `aria-current="page"`.
 - No raw ISO date (`2026-10-05`), no snake_case id (`gasto_fijo`) and no internal reference (`FIC-48`,
   `recibo 0306`) in the visible text. The phrases are the closed list `PALABRAS_QUE_NO_LLEGAN` in

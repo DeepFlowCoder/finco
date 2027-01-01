@@ -72,6 +72,15 @@ test("two filled buttons on one page break the main-action rule", () => {
   assert.ok(checkPage(html).some((h) => h.rule === "boton-lleno-unico"));
 });
 
+test("a button the page's CSS paints with the solid accent counts as filled, as «Enviar» was; a tint or a fill that depends on the page does not", () => {
+  const caja = (css) => `<style>${css}</style><main><h1>Tus tarjetas</h1><button class="k-boton is-filled" type="submit">Ya lo pagué</button><button class="tj-enviar" type="submit">Enviar</button></main>`;
+  assert.equal(countFilledButtons(caja(".tj-enviar{height:48px;background:var(--t-acento);color:var(--t-sobre-acento)}")), 2);
+  assert.equal(countFilledButtons(caja(".tj-campo,.tj-enviar{background:var(--t-acento)}")), 2);
+  assert.ok(checkPage(caja(".tj-enviar{background:var(--t-acento)}")).some((h) => h.rule === "boton-lleno-unico"));
+  assert.equal(countFilledButtons(caja(".tj-enviar{background:var(--t-acento-suave);color:var(--t-acento-texto)}")), 1);
+  assert.equal(countFilledButtons(caja("main:not(:has(.is-filled)) .tj-enviar{background:var(--t-acento)}")), 1);
+});
+
 test("a top bar with no marked destination breaks the orientation rule; with one marked it passes", () => {
   const sinMarca = '<div class="cabeza"><nav class="tabbar" aria-label="Secciones"><a href="/tablero">Tablero</a><a href="/gasto">Tu gasto</a></nav></div>';
   const conMarca = '<div class="cabeza"><nav class="tabbar" aria-label="Secciones"><a href="/tablero" aria-current="page">Tablero</a><a href="/gasto">Tu gasto</a></nav></div>';

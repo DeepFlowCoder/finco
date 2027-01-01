@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
 import { conHogar, desescapar } from "../../tests/herramientas/board-household.mjs";
+import { countFilledButtons } from "../../tests/herramientas/arnes-reglas.mjs";
 import { RUTAS, RUTAS_DE_ENTRADA, RUTA_DE_ENTRADA, RUTA_DE_ENTRADA_TELEFONO } from "./app-local/contrato.mjs";
 import { destinoDeEntrada, leerInsumos, leerTablero } from "./app-local/insumos.mjs";
 import { LECTURA_PARA_TARJETAS } from "./app-local/rutas/por-decidir.mjs";
@@ -243,6 +244,22 @@ test("signing in on the phone's door lands on «Tus tarjetas»; «Tus hogares» 
   assert.equal(hogares.codigo, 200, hogares.cuerpo.slice(0, 300));
   assert.match(hogares.cuerpo, /Capitán sintético<\/b><span class="tj-rol" data-rol="capitan">Administra</);
   assert.match(hogares.cuerpo, /Pareja sintética<\/b><span class="tj-rol" data-rol="lectura">Solo lee</);
+});
+
+test("«Tus tarjetas» keeps one filled button, «Enviar» counted: in the list only the first card that asks for something fills it, and a reply's button takes it", async () => {
+  await conHogar(({ app }) => {
+    const p = app({ quien: "titular:mac" });
+    for (const q of [{}, lista, { c: "ratos" }, ratos]) {
+      const html = p("GET", RUTAS.tarjetas, {}, q).cuerpo;
+      assert.ok(countFilledButtons(html) <= 1, `${JSON.stringify(q)}: ${countFilledButtons(html)} filled buttons`);
+    }
+    const cartas = tarjetasDe(p("GET", RUTAS.tarjetas, {}, lista).cuerpo);
+    assert.deepEqual(cartas.filter((x) => x.html.includes("is-filled")).map((x) => x.id), [cartas[0].id], "the first card holds the page's main action");
+    assert.match(cartas[1].html, /<a class="k-boton" href="[^"]*"[^>]*>Ya lo pagué<\/a>/, "a later card keeps its answer as a bordered button");
+    const respuesta = p("POST", RUTAS.tarjetasMensaje, { texto: "¿cómo subo un estado de cuenta?" }).cuerpo;
+    assert.equal(countFilledButtons(respuesta), 1);
+    assert.match(respuesta, /<a class="k-boton is-filled" href="\/estados">Abrir «Tus estados de cuenta»<\/a>/);
+  });
 });
 
 test("every page gains the way back to «Tus tarjetas», and the four-destination bottom bar is gone", async () => {
