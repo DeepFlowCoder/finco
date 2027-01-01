@@ -5,8 +5,8 @@
 // has no CFO and no finance pages: their routes answer a refusal or lead to the cards here, and no envelope is spent.
 import { RUTAS } from "../contrato.mjs";
 import { leerElLibro, simularActo, guardarActo as guardarEnElLibro, leerLaCaja } from "../../acciones/libro.mjs";
-import { tarjetasDelLibro, saldosDelLibro, resumenDelMes, hechasDelLibro, actoDeCampos, confirmacionDe, vistosDe, idDeVisto, genteDelLibro, quienSoy, dinero } from "../libro-tarjetas.mjs";
-import { leerLineaDelLibro, destinoEnElServidor } from "../libro-linea.mjs";
+import { tarjetasDelLibro, saldosDelLibro, resumenDelMes, hechasDelLibro, actoDeCampos, confirmacionDe, correccionSinRecibo, vistosDe, idDeVisto, genteDelLibro, fondoDelLibro, quienSoy, dinero } from "../libro-tarjetas.mjs";
+import { leerLineaDelLibro, destinoEnElServidor, centavosDeMonto } from "../libro-linea.mjs";
 import { personasDelHogar, nombreDelHogar, rolDePeticion, personaDePeticion, hechasDelHogar, anotarResuelta } from "../hogar-de-tarjetas.mjs";
 import { HTML, base, dibujar, glosa, codigoDe } from "./comun.mjs";
 import { conBarraDelLibro } from "../pantallas/marco.mjs";
@@ -56,6 +56,7 @@ const GLOSAS = Object.freeze({
   "recibos-por-verificar": "un guardado anterior quedó a medias; ábrelo en la Mac para revisarlo",
   "recuperacion-sin-registro": "un guardado anterior quedó a medias; ábrelo en la Mac para revisarlo",
   "diario-no-escrito": "no se pudo apuntar que lo revisaste; vuelve a intentarlo",
+  "falta-el-recibo": "elige la foto o el PDF del recibo; no se guardó nada",
 });
 const CLASES = Object.freeze({ "simulacion-caducada": "simulacion-caducada", "escritura-en-curso": "escritura-en-curso", "tipo-de-hogar-ilegible": "tipo-de-hogar-ilegible",
   "hogar-sin-libro": "hogar-sin-libro", "libro-sin-cfo": "libro-sin-cfo", "libro-sin-finanzas": "libro-sin-finanzas", "caja-ilegible": "caja-ilegible", "recibo-muy-grande": "caja-ilegible" });
@@ -66,7 +67,10 @@ const ACUSES = Object.freeze({
   "gasto-aclarar": "Aclarado: vuelve a contar.", "gasto-retirar": "Retirado: el libro lo muestra y ya no cuenta.",
   "pago-anotar": "Anotaste tu pago: cuenta ya, y quien lo recibe puede decir si no lo ve.", "pago-recibido": "Anotaste que te pagó: ya cuenta.",
   "pago-confirmar": "Confirmado: el pago cuenta.", "pago-no-lo-ve": "Dijiste que no lo ves: dejó de contar.",
-  "pago-corregir": "Lo volviste a decir: cuenta otra vez.", "pago-retirar": "Retiraste tu pago: ya no cuenta.",
+  "pago-corregir": "Lo volviste a decir: cuenta otra vez.", "pago-retirar": "Retiraste el pago: ya no cuenta.",
+  "pago-dudar": "Lo pusiste en duda: no cuenta hasta que se aclare.", "pago-aclarar": "Aclarado: el pago vuelve a contar.",
+  "pago-por-otro": "Anotado: el pago ya cuenta.", "gasto-recibo": "Recibo guardado: el gasto cuenta con su recibo.",
+  "fondo-puse": "Anotado: lo que pusiste en el fondo ya cuenta.", "fondo-devolvio": "Anotado: lo que devolvió el fondo ya cuenta, y quien lo recibió puede decir si no lo ve.",
   visto: "Listo: ya no vuelve a tus tarjetas.",
 });
 
@@ -89,7 +93,7 @@ function paginaDelLibro(ctx, hoy, { hoja = "tarjetas", consulta = {}, acuse = nu
   const hechas = hechasDelLibro({ estado, historial, diario, lista: personas });
   const { yo } = quienSoy(estado, persona);
   const comun = { hoja, hogar, rol, yo: yo?.nombre ?? null, hechasN: hechas.length, confirmar: rol === "lectura" ? null : confirmar,
-    caja: rol === "lectura" ? null : { personas: genteDelLibro(estado), yo: yo?.id ?? null, texto } };
+    caja: rol === "lectura" ? null : { personas: genteDelLibro(estado), yo: yo?.id ?? null, fondo: fondoDelLibro(estado), texto } };
   let propio;
   if (hoja === "saldos") propio = { saldos: saldosDelLibro({ estado, persona, via, rol, hoy, lista: personas }) };
   else if (hoja === "resumen") {
@@ -125,7 +129,9 @@ function guardarActo(_ins, { cuerpo = {}, ctx, hoy }) {
   const acto = actoDeCampos(cuerpo, l.estado);
   if (!acto || typeof cuerpo.token !== "string" || !/^[0-9a-f]{64}$/.test(cuerpo.token)) return negar(ctx, hoy, cuerpo, "acto-desconocido");
   const r = guardar(l.c, ctx, acto, cuerpo.token);
-  return r.ok ? redirigir(volverDe(cuerpo, { listo: acto.acto })) : negar(ctx, hoy, cuerpo, r.motivo);
+  // A payment noted for someone else («Ya le pagó») is acknowledged without «tu pago».
+  const porOtro = acto.acto === "pago-anotar" && acto.de_id !== quienSoy(l.estado, personaDePeticion(ctx)).yo?.id;
+  return r.ok ? redirigir(volverDe(cuerpo, { listo: porOtro ? "pago-por-otro" : acto.acto })) : negar(ctx, hoy, cuerpo, r.motivo);
 }
 
 /** «Retirarlo» asks first: the book simulates the withdrawal and the card shows what goes, with the token its save needs. */
@@ -134,7 +140,7 @@ function simularRetiro(_ins, { cuerpo = {}, ctx, hoy }) {
   if (!l.ok) return negar(ctx, hoy, cuerpo, l.motivo);
   const acto = actoDeCampos(cuerpo, l.estado);
   const { personas } = personasDelHogar(ctx);
-  const dicho = acto && confirmacionDe(acto, l.estado, personas);
+  const dicho = acto && confirmacionDe(acto, l.estado, personas, personaDePeticion(ctx));
   if (!dicho) return negar(ctx, hoy, cuerpo, "acto-desconocido");
   const s = simularActo(l.c, actorDe(ctx), acto);
   if (!s.ok) return negar(ctx, hoy, cuerpo, s.motivo);
@@ -152,21 +158,45 @@ function guardarVisto(_ins, { cuerpo = {}, ctx, hoy }) {
 }
 
 /**
+ * «Adjuntar recibo» on an expense's card: the receipt goes to the same route as the box's, with the expense and the token of
+ * the correction it makes. The book saves it only if that expense is still as the card showed it; the correction keeps
+ * every field and its shares, adds the receipt and, for an expense in doubt, makes it count again.
+ */
+function adjuntarRecibo(ctx, hoy, caja) {
+  const { gasto, token, n } = caja.campos;
+  const volver = { n };
+  if (!/^[1-9]\d{0,15}$/.test(gasto ?? "") || !/^[0-9a-f]{64}$/.test(token ?? "")) return negar(ctx, hoy, volver, "acto-desconocido");
+  if (!caja.recibo) return negar(ctx, hoy, volver, "falta-el-recibo");
+  const l = leer(ctx);
+  if (!l.ok) return negar(ctx, hoy, volver, l.motivo);
+  const sinRecibo = correccionSinRecibo(l.estado, Number(gasto));
+  if (!sinRecibo) return negar(ctx, hoy, volver, "estado-no-permite");
+  const visto = simularActo(l.c, actorDe(ctx), sinRecibo);
+  if (!visto.ok) return negar(ctx, hoy, volver, visto.motivo);
+  if (visto.token !== token) return negar(ctx, hoy, volver, "simulacion-caducada");
+  const acto = { ...sinRecibo, recibo_bytes: caja.recibo };
+  const s = simularActo(l.c, actorDe(ctx), acto);
+  const r = s.ok ? guardar(l.c, ctx, acto, s.token) : s;
+  return r.ok ? redirigir(volverDe(volver, { listo: "gasto-recibo" })) : negar(ctx, hoy, volver, r.motivo);
+}
+
+/**
  * The message box: «monto qué [quién pagó]» and, through the clip, one receipt. The line is read by the same function the
- * browser runs for the line under the box, split among the book's active people; the book keeps the receipt in this
- * household's volume. A line that is not an expense is sent nowhere and comes back with what the box read.
+ * browser runs for the line under the box, split among the book's active people; the common fund may be who paid. The book
+ * keeps the receipt in this household's volume. A line that is not an expense is sent nowhere and comes back with what the box read.
  */
 function anotarDeLaCaja(_ins, { archivos, ctx, hoy }) {
   const caja = leerLaCaja(archivos);
   if (!caja.ok) return negar(ctx, hoy, {}, caja.motivo);
+  if (caja.campos.gasto !== undefined) return adjuntarRecibo(ctx, hoy, caja);
   const l = leer(ctx);
   if (!l.ok) return negar(ctx, hoy, {}, l.motivo, { texto: caja.texto });
-  const gente = genteDelLibro(l.estado);
+  const gente = genteDelLibro(l.estado), fondo = fondoDelLibro(l.estado);
   const { yo } = quienSoy(l.estado, personaDePeticion(ctx));
-  const linea = leerLineaDelLibro(caja.texto, gente, yo?.id ?? null);
+  const linea = leerLineaDelLibro(caja.texto, gente, yo?.id ?? null, fondo);
   if (linea.tipo !== "gasto") {
     const { personas } = personasDelHogar(ctx);
-    const dicho = destinoEnElServidor(linea, { hogar: nombreDelHogar(personas), personas: gente, conRecibo: false });
+    const dicho = destinoEnElServidor(linea, { hogar: nombreDelHogar(personas), personas: gente, conRecibo: false, fondo });
     return paginaDelLibro(ctx, hoy, { huecos: [{ clase: "libro-rechazo", glosa: `${dicho} No se guardó nada.` }], texto: caja.texto });
   }
   const acto = { acto: "gasto-anotar", fecha: hoy, concepto: linea.concepto, categoria: "sin-categoria", centavos: linea.centavos, pagador_id: linea.pagador_id,
@@ -176,6 +206,26 @@ function anotarDeLaCaja(_ins, { archivos, ctx, hoy }) {
   return r.ok ? redirigir(conN(RUTAS.tarjetas, { listo: "gasto-anotar" })) : negar(ctx, hoy, {}, r.motivo, { texto: caja.texto });
 }
 
+/**
+ * The fund's own notes from «Saldos»: «Lo puse en el fondo» (from the person asking into the fund) and, for whoever
+ * administers, what the fund gave back and to whom. Both are payments the book's judge decides, simulated and saved here.
+ */
+function anotarEnElFondo(_ins, { cuerpo = {}, ctx, hoy }) {
+  const volver = { volver: "saldos" };
+  const centavos = centavosDeMonto(cuerpo.monto);
+  if (!["puse", "devolvio"].includes(cuerpo.que)) return negar(ctx, hoy, volver, "acto-desconocido");
+  if (!centavos) return negar(ctx, hoy, volver, "monto-invalido");
+  const l = leer(ctx);
+  if (!l.ok) return negar(ctx, hoy, volver, l.motivo);
+  const fondo = fondoDelLibro(l.estado), { yo } = quienSoy(l.estado, personaDePeticion(ctx));
+  const aId = entero(cuerpo.a_id);
+  if (!fondo || (cuerpo.que === "puse" ? !yo : !aId)) return negar(ctx, hoy, volver, "personas-invalidas");
+  const acto = { acto: "pago-anotar", de_id: cuerpo.que === "puse" ? yo.id : fondo.id, a_id: cuerpo.que === "puse" ? fondo.id : aId, centavos, fecha: hoy };
+  const s = simularActo(l.c, actorDe(ctx), acto);
+  const r = s.ok ? guardar(l.c, ctx, acto, s.token) : s;
+  return r.ok ? redirigir(conN(RUTAS.libroSaldos, { listo: `fondo-${cuerpo.que}` })) : negar(ctx, hoy, volver, r.motivo);
+}
+
 export const RUTEO_LIBRO = Object.freeze({
   [`GET ${RUTAS.libroSaldos}`]: verSaldos,
   [`GET ${RUTAS.libroResumen}`]: verResumen,
@@ -183,26 +233,30 @@ export const RUTEO_LIBRO = Object.freeze({
   [`POST ${RUTAS.libroSimular}`]: simularRetiro,
   [`POST ${RUTAS.libroAnotar}`]: anotarDeLaCaja,
   [`POST ${RUTAS.libroVistoGuardar}`]: guardarVisto,
+  [`POST ${RUTAS.libroFondo}`]: anotarEnElFondo,
 });
 
 /**
  * The household's kind (`ctx.tipoDeHogar`, read once per request by the dispatch) decides every request but the household's
  * own. In a shared book `/tarjetas` is its page, `/libro/*` its acts, the CFO's routes a refusal, a finance page leads to the
  * cards and a finance act is refused with nothing written. An unreadable kind refuses them all. In any other household
- * `/libro/*` is refused and the rest goes on as before (null).
+ * `/libro/*` is refused and the rest goes on as before (null). The «Gasto» shortcut reads its refusal as JSON, as it reads
+ * every answer.
  */
 export function despacharLibro({ metodo, ruta, consulta = {}, cuerpo = {}, archivos = null, ctx, hoy }) {
   const clave = `${metodo} ${ruta}`;
   const delLibro = Object.hasOwn(RUTEO_LIBRO, clave);
   const tipo = ctx.tipoDeHogar;
-  const rechazar = (titulo, motivo, codigo) => dibujar(base("rechazo", { titulo, huecos: [huecoDe(motivo)] }), codigo);
+  const rechazar = (titulo, motivo, codigo) => (ctx.atajo
+    ? { codigo, tipo: "application/json; charset=utf-8", cuerpo: JSON.stringify({ estado: "negado", motivo, glosa: huecoDe(motivo).glosa }) }
+    : dibujar(base("rechazo", { titulo, huecos: [huecoDe(motivo)] }), codigo));
   if (tipo !== TIPO_LIBRO && tipo !== "ilegible") return delLibro ? rechazar("Este hogar no lleva un libro compartido", "hogar-sin-libro", 404) : null;
   if (esDelHogar(ruta)) return null;
   if (tipo === "ilegible") return rechazar("No se pudo leer qué tipo de hogar es", "tipo-de-hogar-ilegible", 500);
   if (SIN_CFO.has(clave)) return rechazar("Este hogar no usa CFO", "libro-sin-cfo", 404);
   if (clave === `GET ${RUTAS.tarjetas}`) return verTarjetas({ consulta, ctx, hoy });
   if (delLibro) return RUTEO_LIBRO[clave](null, { consulta, cuerpo, archivos, ctx, hoy });
-  return metodo === "GET" ? redirigir(RUTAS.tarjetas) : rechazar("Un libro compartido no lleva esto", "libro-sin-finanzas", 404);
+  return metodo === "GET" && !ctx.atajo ? redirigir(RUTAS.tarjetas) : rechazar("Un libro compartido no lleva esto", "libro-sin-finanzas", 404);
 }
 
 /** Every page of a shared book's household wears the book's bar, whichever route drew it; any other household's goes as drawn. */
