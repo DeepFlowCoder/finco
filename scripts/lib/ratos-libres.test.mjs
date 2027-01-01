@@ -5,6 +5,7 @@
 //   · the suggested category is the ledger's memory only; a merchant it does not know says «Comercio nuevo», offers the
 //     categories and preselects none;
 //   · one tap simulates through today's acts and saving writes; «Deshacer» in «Hechas» takes the answer back;
+//   · a lone expense gets its card wherever the pending queue's weight puts its row (heavier rows with no card do not hide it);
 //   · the row's marks use the existing labels through `etiquetasSimular/Guardar`, both dimensions kept;
 //   · «Saltar» sends the card to the end and writes nothing; a missing statement is the administrator's only;
 //   · the lane shows its progress (FINC-397): what the person resolved today out of that plus what is left, counted past the
@@ -115,6 +116,33 @@ test("«Deshacer» in «Hechas» takes a single row's answer back and the card r
     assert.equal(r.codigo, 200, r.cuerpo.slice(0, 300));
     assert.equal(pendientes(rutas).length, 1, "the row is pending again");
     assert.equal(leerHechas(dirDelHogar({ raiz: dir })).hechas.length, 0, "and «Hechas» no longer lists it");
+  });
+});
+
+test("a lone expense past the pending queue's first page gets its card when heavier transfers fill that page, and it saves", async () => {
+  await conHogar(({ rutas, app }) => {
+    const db = openLedger(rutas.db);
+    const huella = "e".repeat(64);
+    const e = insertEstado(db, { institucion: "bbva", periodo: "2026-06", archivo: "2026-06.pdf", origen_sha256: huella, formato: "pdf", ingerido_en: "2026-10-01T00:00:00Z" });
+    // Thirty-one transfers with no merchant in their text and one repeated amount: a group by amount, which has no card.
+    const transferencias = Array.from({ length: 31 }, (_, i) => ({ fecha: `2026-06-${String((i % 28) + 1).padStart(2, "0")}`, descripcion: `0042 ${String(i).padStart(4, "0")}`, monto_centavos: -500000, moneda: "MXN" }));
+    insertTransacciones(db, e, [...transferencias, { fecha: "2026-06-29", descripcion: "ZOKALO SINT", monto_centavos: -1000, moneda: "MXN" }], huella);
+    db.close();
+    const sola = reclasificar.ver(leerInsumos(rutas, { hoy: HOY }).insumos, { ...filtrosDeCola("pendientes"), limite: 100 }).cola.find((f) => f.descripcion === "ZOKALO SINT");
+    assert.ok(sola && !pendientes(rutas).some((f) => f.linea_hash === sola.linea_hash), "the expense sits past the queue's first page");
+    const p = app({ quien: "titular:mac" });
+    const html = p("GET", RUTAS.tarjetas, {}, ratos).cuerpo;
+    assert.match(html, /aria-current="page">Ratos libres <b>2<\/b>/, "the household's group and the lone expense");
+    const carta = tarjetasDe(html).find((t) => t.id === `categoria|${sola.linea_hash}`);
+    assert.ok(carta, "the lone expense has its card, so the deck holds what the count says");
+    assert.equal(tarjetasDe(html).length, 2);
+    const acto = formas(carta.html).find((f) => f.accion === RUTAS.decidirSimular && f.campos.categoria === "gasto.compras");
+    const sim = p("POST", RUTAS.decidirSimular, acto.campos);
+    assert.equal(sim.codigo, 200, sim.cuerpo.slice(0, 300));
+    const [guardar] = formas(sim.cuerpo).filter((f) => f.accion === RUTAS.decidirGuardar);
+    const g = p("POST", RUTAS.decidirGuardar, guardar.campos);
+    assert.equal(g.codigo, 200, g.cuerpo.slice(0, 300));
+    assert.match(g.cuerpo, /aria-current="page">Ratos libres <b>1<\/b>/, "its answer saves and the count goes down");
   });
 });
 

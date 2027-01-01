@@ -80,7 +80,8 @@ const ACTOS = Object.freeze({
   categoria: Object.freeze({
     pedido: (cuerpo) => (typeof cuerpo.linea_hash === "string" && typeof cuerpo.categoria === "string" ? { linea_hash: cuerpo.linea_hash, categoria: cuerpo.categoria } : null),
     simular(insumos, campos) {
-      const est = reclasificar.ver(insumos, filtrosDeCola(COLA));
+      // Only this row: a card's row is answerable while it is pending, wherever the queue's weight cut leaves it.
+      const est = reclasificar.ver(insumos, { ...filtrosDeCola(COLA), lineas: new Set([campos.linea_hash]) });
       if (!est.ok) return est;
       const plan = reclasificar.simular(est, [campos]);
       return plan.ok ? { ...plan, fila: est.cola.find((f) => f.linea_hash === campos.linea_hash) } : plan;
