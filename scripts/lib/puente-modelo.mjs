@@ -21,7 +21,7 @@ export function conParteDelPuente(filas, puente, clave = (f) => f.linea_hash) {
   return filas.map((f) => {
     const g = puente.gastos.get(clave(f));
     if (!g || g.estado !== "anotado" || !(f.monto_centavos < 0)) return f;
-    return { ...f, monto_centavos: g.parte === 0 ? 0 : -g.parte, puente: { destino: g.destino, banco_centavos: f.monto_centavos, parte: g.parte } };
+    return { ...f, monto_centavos: g.parte === 0 ? 0 : -g.parte };
   });
 }
 
