@@ -179,8 +179,17 @@ html[data-ventana] .cabeza a.version{display:inline-flex}
 @media (max-width:480px){
 html[data-ventana] .cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}
 html[data-ventana] .cabeza:has(>a.actualizar){display:grid;grid-template-columns:auto minmax(var(--ctl),max-content) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
-html[data-ventana] .cabeza:has(>a.actualizar):has(>a.hogar-cabeza){grid-template-columns:auto repeat(2,minmax(var(--ctl),max-content)) minmax(0,1fr) auto}
 html[data-ventana] .cabeza>a.actualizar{grid-row:2;grid-column:1/-1;justify-self:start;max-width:100%;margin-left:0}
+/* With the household's name, the first line has no room for the version as well: in the wide fallback font «apagar la
+   app» ran 17 px past a 320 px window. So the first line holds «finco», the name and the bar's end, and the version joins
+   its control on the second, in the same two lines. Here a wrapping row keeps its breaks: a box of the full width
+   (::after) breaks the line, and whatever may give way counts 44 px in the line (zero basis). The name and the control
+   take the room first, up to their whole width; the version gives way («…»). */
+html[data-ventana] .cabeza:has(>a.actualizar):has(>a.hogar-cabeza){display:flex}
+html[data-ventana] .cabeza:has(>a.actualizar):has(>a.hogar-cabeza)::after{content:"";order:2;flex-basis:100%}
+html[data-ventana] .cabeza:has(>a.actualizar)>a.hogar-cabeza{flex:1000 1 0;max-width:max-content}
+html[data-ventana] .cabeza:has(>a.hogar-cabeza)>a.version{order:3;flex:1 1 0;max-width:max-content}
+html[data-ventana] .cabeza:has(>a.hogar-cabeza)>a.actualizar{order:3;flex:1000 1 0;max-width:max-content;min-width:var(--ctl);margin-left:var(--sp-2)}
 html[data-ventana] .cabeza .cara{grid-column:1/-1}
 :root[data-ventana]:has(.cabeza>a.actualizar){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 1px + env(safe-area-inset-top))}
 :root[data-ventana]:has(.cabeza>a.actualizar):has(.cabeza .cara){--alto-cabeza:calc(3*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
