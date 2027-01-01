@@ -7,7 +7,7 @@
 
 import { esc, franja, panel } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
-import { pagina } from "./marco.mjs";
+import { pagina, VOLVER_A_LA_PORTADA } from "./marco.mjs";
 
 // Use the entire row as the touch target, not just the count. The por- prefix avoids
 // collisions with the dashboard and standalone form (receipt 0370).
@@ -76,7 +76,7 @@ export function paginaRechazo(e) {
   return pagina({
     titulo: "finco · no se pudo",
     encabezado: e.titulo ?? "No se pudo",
-    cuerpo: `<p class="meta">Nada se escribió.</p><p><a href="${RUTAS.portada}">volver a la portada</a></p>`,
+    cuerpo: `<p class="meta">Nada se escribió.</p><p>${VOLVER_A_LA_PORTADA}</p>`,
     huecos: e.huecos ?? [], sinDestino: true,
   });
 }

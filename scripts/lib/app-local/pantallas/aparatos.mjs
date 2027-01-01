@@ -92,8 +92,8 @@ function emparejar(a) {
   // Con la puerta apagada el botón sigue: pide la confirmación de encenderla y sigue al código. Sólo se apaga si hay otro programa o no se sabe.
   const enciende = a.puerta.estado === "encendida" || apagada;
   const botones = a.personas.map((p) => `<form method="post" action="${RUTAS.aparatosEmparejar}"><input type="hidden" name="persona" value="${esc(p.persona)}"><button type="submit"${enciende ? "" : " disabled"}>Emparejar un aparato de ${esc(p.nombre)}</button></form>`).join("");
-  // Una persona en lectura no puede emparejar el atajo: es el que escribe gastos. El botón no se ofrece.
-  const atajos = a.personas.filter((p) => p.rol !== "lectura").map((p) => `<form method="post" action="${RUTAS.aparatosEmparejarAtajo}"><input type="hidden" name="persona" value="${esc(p.persona)}"><button class="otra" type="submit"${enciende ? "" : " disabled"}>Emparejar el atajo «Gasto» de ${esc(p.nombre)}</button></form>`).join("");
+  // Una persona en lectura no puede emparejar el atajo: es el que escribe gastos. El botón no se ofrece. A shared book has no shortcut.
+  const atajos = a.sinAtajo ? "" : a.personas.filter((p) => p.rol !== "lectura").map((p) => `<form method="post" action="${RUTAS.aparatosEmparejarAtajo}"><input type="hidden" name="persona" value="${esc(p.persona)}"><button class="otra" type="submit"${enciende ? "" : " disabled"}>Emparejar el atajo «Gasto» de ${esc(p.nombre)}</button></form>`).join("");
   const e = a.emparejamiento;
   const abierto = !e ? "" : `<div class="ap-qr">${e.svg ?? ""}<div>
 <p class="ap-nota">${e.tipo === "atajo" ? "Código del atajo «Gasto» de" : "Código para el aparato de"} ${esc(e.nombre)}</p>
@@ -103,7 +103,7 @@ function emparejar(a) {
     : (SIN_QR[e.sinQr] ?? "No pude dibujar el código QR.")}${e.entrada && e.tipo !== "atajo" ? ` También puedes abrir <code>${esc(e.entrada)}</code> en el teléfono y teclear el código.` : ""}</p>
 ${e.tipo === "atajo" && e.url ? enlaceDelAtajo(e.url) : ""}</div></div>`;
   const hayAtajo = atajos ? `<div class="ap-pers">${atajos}</div>` : `<p class="ap-nota">Nadie con permiso de escritura puede emparejar el atajo «Gasto».</p>`;
-  return `${a.personas.length ? `<div class="ap-pers">${botones}</div>` : `<p class="ap-nota">Agrega primero a las personas del hogar, arriba.</p>`}${a.personas.length ? hayAtajo : ""}${abierto}`;
+  return `${a.personas.length ? `<div class="ap-pers">${botones}</div>` : `<p class="ap-nota">Agrega primero a las personas del hogar, arriba.</p>`}${a.personas.length && !a.sinAtajo ? hayAtajo : ""}${abierto}`;
 }
 
 function formularioDePersona(persona, { nombre = "", login = "", boton }) {

@@ -50,6 +50,10 @@ const REGISTRO = pagina("Registro", `
   <a id="cont-malo" href="finco-ventana:contador?a=20x5&amp;p=Ana">paquete con un año mal escrito</a>
   <iframe id="marco" srcdoc="&lt;a id=&quot;dentro&quot; href=&quot;finco-ventana:exportar&quot;&gt;x&lt;/a&gt;"></iframe>`);
 
+// A shared book's pages and a finance household's board, each saying its household's kind as finco's pages do
+// (`x-finco-hogar`, `scripts/lib/app-local/rutas/libro.mjs`): the «libro» scenario watches the Go menu follow it.
+const TIPO_DE_LA_PAGINA = Object.freeze({ "/tarjetas": "libro-compartido", "/libro/saldos": "libro-compartido", "/libro/resumen": "libro-compartido", "/tablero": "finanzas" });
+
 http.createServer((req, res) => {
   const ruta = new URL(req.url, "http://x").pathname;
   // `no-store` as finco's own pages send it (CABECERAS_APP_LOCAL): over http WebKit still keeps such a page for Back.
@@ -59,6 +63,10 @@ http.createServer((req, res) => {
   if (ruta === "/novedades") return html(NOVEDADES);
   if (ruta === "/aparatos") return html(APARATOS);
   if (ruta === "/registro") return html(REGISTRO);
+  if (Object.hasOwn(TIPO_DE_LA_PAGINA, ruta)) {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-finco-hogar": TIPO_DE_LA_PAGINA[ruta] });
+    return res.end(pagina(ruta, `<p>${ruta}</p>`));
+  }
   // Un marco del MISMO origen: el origen no lo frena, sólo el que el clic sea de la página principal.
   if (ruta === "/marco-copiar") return html(pagina("Marco", `<a id="dentro" href="finco-ventana:copiar?u=${encodeURIComponent("http://maquina-sint.tail0000.ts.net:8094/atajo/emparejar?codigo=zzzzzzzz")}">x</a>`));
   if (ruta === "/segunda") return html(pagina("Segunda", `${visita(ruta)}<p>dos</p>`));

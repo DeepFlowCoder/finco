@@ -63,9 +63,24 @@ enum Destino {
         return c.hasPrefix("attachment")
     }
 
-    /// The native menu has no household identity; keep its shortcuts to the shared destinations (⌘1 to ⌘4) and «Novedades».
+    /// The native menu's shortcuts (⌘1 to ⌘4) to the destinations every role of a finance household shares, and «Novedades».
     static let destinos: [(nombre: String, ruta: String)] = [
         ("Tablero del hogar", "/tablero"), ("Tu gasto", "/gasto"), ("Plan", "/presupuesto"), ("Tu registro", "/registro"),
     ]
+    /// A shared book has no finance pages: its shortcuts are its cards, its sheets and «Tu registro», which in a book holds only its data.
+    static let destinosDelLibro: [(nombre: String, ruta: String)] = [
+        ("Tus tarjetas", "/tarjetas"), ("Saldos", "/libro/saldos"), ("Resumen del mes", "/libro/resumen"), ("Tu registro", "/registro"),
+    ]
+    /// The pages a shared book keeps but none of its pages links to (a finance household reaches them from its «portada»):
+    /// its Go menu shows them, with no shortcut, and hides them in any other household.
+    static let sinEnlaceEnElLibro: [(nombre: String, ruta: String)] = [("Aparatos", "/aparatos")]
     static let novedades = "/novedades"
+    /// Each page of finco says its household's kind in this header; the menu has no other way to know which household it serves.
+    static let cabeceraDelHogar = "X-Finco-Hogar"
+    static let libroCompartido = "libro-compartido"
+
+    /// The shortcuts for the kind a page said: a shared book's, and the finance ones for any other kind or none yet.
+    static func destinosPara(_ tipo: String?) -> [(nombre: String, ruta: String)] {
+        tipo == libroCompartido ? destinosDelLibro : destinos
+    }
 }

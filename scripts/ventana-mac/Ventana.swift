@@ -34,6 +34,11 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
     var botonAdelante: NSToolbarItem?
     var observadores: [NSKeyValueObservation] = []
     var descargas: [ObjectIdentifier: (temporal: URL, destino: URL)] = [:]
+    /// The household's kind the last page of finco said (`Destino.cabeceraDelHogar`), and the ⌘1 to ⌘4 items that follow it.
+    var tipoDeHogar: String?
+    var atajosDeIr: [NSMenuItem] = []
+    /// The Go menu's items only a shared book shows (`Destino.sinEnlaceEnElLibro`).
+    var soloDelLibro: [NSMenuItem] = []
 
     /// The last page asked for with GET that loaded: the window returns to it after reopening the server, and it is the
     /// section's page a form's result stands for in history. A page that came from a POST is not kept here, because
@@ -251,11 +256,19 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             item("Recargar", #selector(recargar), "r", target: self),
         ]))
         var ir: [NSMenuItem] = []
-        for (i, d) in Destino.destinos.enumerated() {
+        for (i, d) in Destino.destinosPara(tipoDeHogar).enumerated() {
             let m = item(d.nombre, #selector(irADestino(_:)), String(i + 1), target: self)
             m.representedObject = d.ruta
             ir.append(m)
         }
+        atajosDeIr = ir
+        soloDelLibro = Destino.sinEnlaceEnElLibro.map { d -> NSMenuItem in
+            let m = item(d.nombre, #selector(irADestino(_:)), "", target: self)
+            m.representedObject = d.ruta
+            m.isHidden = tipoDeHogar != Destino.libroCompartido
+            return m
+        }
+        ir.append(contentsOf: soloDelLibro)
         ir.append(.separator())
         let nov = item("Novedades", #selector(irADestino(_:)), "n", [.command, .shift], target: self)
         nov.representedObject = Destino.novedades
@@ -309,6 +322,17 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
         if iniciando || cambiandoVersion || cierreDeImportacionPendiente { return }
         if inicio == nil || apagadoAPropósito { apagadoAPropósito = false; reabrir(); return }
         alVolver(siVive: { [weak self] in self?.web.reload() })
+    }
+    /// A page said its household's kind: when it is another than the menu shows, ⌘1 to ⌘4 take that household's destinations,
+    /// and the items only a shared book shows appear or hide.
+    func hogarDeLaPagina(_ tipo: String) {
+        guard tipo != tipoDeHogar else { return }
+        tipoDeHogar = tipo
+        for (m, d) in zip(atajosDeIr, Destino.destinosPara(tipo)) {
+            m.title = d.nombre
+            m.representedObject = d.ruta
+        }
+        soloDelLibro.forEach { $0.isHidden = tipo != Destino.libroCompartido }
     }
     @objc func irADestino(_ sender: NSMenuItem) {
         guard let ruta = sender.representedObject as? String, let base = inicio,
@@ -843,6 +867,7 @@ final class Ventana: NSObject, NSApplicationDelegate, NSWindowDelegate, NSToolba
             DispatchQueue.main.async { [weak self] in self?.terminar() }
             return
         }
+        if r.isForMainFrame, let tipo = (r.response as? HTTPURLResponse)?.value(forHTTPHeaderField: Destino.cabeceraDelHogar) { hogarDeLaPagina(tipo) }
         let adjunto = Destino.esAdjunto((r.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition"))
         decisionHandler(r.canShowMIMEType && !adjunto ? .allow : .download)
     }
