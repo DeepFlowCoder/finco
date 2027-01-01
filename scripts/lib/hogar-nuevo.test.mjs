@@ -98,6 +98,7 @@ test("the Terminal copies finco.app into the new folder once, and runs that copy
   const paso3 = p1.llamadas[1];
   assert.equal(paso3.env.FINCO_CARPETA, carpeta);
   assert.equal(paso3.heredar, true, "the recovery code is shown on the person's own terminal");
+  assert.equal(paso3.plazoMs, null, "the step where the person saves and types back their code is never killed for taking long");
   assert.deepEqual(JSON.parse(paso3.entrada), { formato: 1, titular: { login: TITULAR.login, nombre: TITULAR.nombre }, personas: [] });
   assert.deepEqual(dichos, ["Copiando finco a la carpeta de «Casa padres sint»…", "Preparando «Casa padres sint»…"]);
 

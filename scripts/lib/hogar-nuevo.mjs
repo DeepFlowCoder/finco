@@ -34,8 +34,9 @@ const ARCHIVO_PEDIDO = "pedido.json";
 const ADMINISTRA = Object.freeze({ persona: ID_ADMINISTRADOR, via: "mac" });
 const MAX_PESO_EN_LA_MAC = 99;
 
+/** `plazoMs: null` runs with no deadline. */
 function ejecutarProceso(programa, args, { entrada, env, plazoMs = 600000, heredar = false } = {}) {
-  const r = spawnSync(programa, args, { input: entrada, env, timeout: plazoMs, maxBuffer: 4 << 20, encoding: "utf8", stdio: heredar ? ["pipe", "inherit", "inherit"] : ["pipe", "pipe", "pipe"] });
+  const r = spawnSync(programa, args, { input: entrada, env, timeout: plazoMs ?? undefined, maxBuffer: 4 << 20, encoding: "utf8", stdio: heredar ? ["pipe", "inherit", "inherit"] : ["pipe", "pipe", "pipe"] });
   return { estado: r.status ?? 1, salida: r.stdout ?? "", errores: r.stderr ?? "" };
 }
 
@@ -151,7 +152,9 @@ export function crearDesdeLaTerminal({ raiz, pedido, paquete, ruta = rutaDeLaLis
   decir(`Preparando «${e.nombre}»…`);
   const entrada = JSON.stringify({ formato: 1, titular: titularDe(raiz), personas: p.personas });
   const programa = join(destino, "Contents", "Resources", "programas", "hogar-nuevo");
-  return ejecutar(programa, [], { entrada, env: { ...process.env, FINCO_CARPETA: e.carpeta }, heredar: true }).estado;
+  // No deadline: here the person reads, saves and types back their recovery code, and a kill would leave the shell that reads
+  // it with echo off and the person with no word of what happened.
+  return ejecutar(programa, [], { entrada, env: { ...process.env, FINCO_CARPETA: e.carpeta }, heredar: true, plazoMs: null }).estado;
 }
 
 /**
