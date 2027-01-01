@@ -87,7 +87,9 @@ details.hm-crear{margin:0}details.hm-crear .cuerpo{display:grid;gap:var(--sp-3);
 .hm-tipo{display:flex;align-items:flex-start;gap:var(--sp-2);padding:var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);cursor:pointer}
 .hm-tipo:has(input:checked){border-color:var(--t-acento-texto);background:var(--t-acento-suave)}
 .hm-tipo input{margin-top:3px}.hm-tipo span{display:grid;gap:2px}.hm-tipo small{color:var(--t-suave);font-size:var(--t-xs)}
-.hm-persona{display:grid;grid-template-columns:minmax(0,1fr) 5.5rem auto;align-items:center;gap:var(--sp-2)}
+/* Each row is a grid of its own and the title row has no «Soy yo»: the third column's floor, wider than «Soy yo» with its
+   radio, gives every row the same columns so «Peso» stands over the weights. */
+.hm-persona{display:grid;grid-template-columns:minmax(0,1fr) 5.5rem minmax(5.5rem,auto);align-items:center;gap:var(--sp-2)}
 .hm-persona>input{width:100%}
 .hm-columnas{font-size:var(--t-sm);margin-bottom:calc(-1 * var(--sp-1))}
 .hm-yo{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--ctl);font-size:var(--t-sm)}
