@@ -323,6 +323,14 @@ opens offers «Mandar estado», and the live row keeps the time of day the clock
   case expect a note above the button that says it forgets the pairing on this iPhone, needs a new code and does not
   close the session at the Mac, and 22b0271 adds it. f70090e has the workflow require `08c-lock-offers-pairing-again`
   once the journey passes.
+- The run on the runner at bc259bb, the journey and workflow as they are here with the opaque notices and the lock's
+  «Emparejar este iPhone otra vez» and its note taken out, failed where those checks stand. In
+  `test10ASessionThisIPhoneCannotKeep` the notices' band kept its size while the pairing screen scrolled under it, and
+  348901 of its pixels changed; in `test03AReadRefusedAfterFaceID` the refused lock showed neither the button nor its
+  note, and the case's later steps failed too, since XCTest dispatched no more events after the missing note. The same
+  run failed `test02EveryStartAsksFaceID`, which neither change touches: after Face ID and a granted read the door's
+  page answered nothing, and the app showed «Tu Mac no contesta» for the rest of the case's 90 seconds; the seven runs
+  before it whose logs were kept passed that case. bc259bb is not on the branch and keeps the id it was pushed as.
 - Each run on the runner is named by its head's id after the branch was last brought up to date with a newer `main`;
   the pull request's checks show the ids pushed then: f8ab969 for c5c2408, 07fc213 for 73f2c38, 9697ce1 for 067f960,
   837c126 for 5fafc75, 09b0a01 for 0aa01a1, 8be48ed for 01b5b4b, fedcea7 for b79320b, 7d3787e for 0d67833
