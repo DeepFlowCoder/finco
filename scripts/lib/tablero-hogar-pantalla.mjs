@@ -71,6 +71,7 @@ import { avanceDeDeuda } from "./tablero-hogar-saldadas.mjs";
 import { esc, pesosRedondos, plural, tabs, chip, ruler } from "./pagina-local.mjs";
 import { panel, plegableTel } from "./tablero-hogar-piezas.mjs";
 import { seccionEspera } from "./tablero-hogar-espera.mjs";
+import { seccionHermanos } from "./tablero-hogar-hermanos.mjs";
 import { nombreDeCategoria, nombreDeCifra, nombreDeCampo, nombreDeOperando, origenDeCifra, NOMBRES_DE_DESTINO, COMPLETALO, COMPLETALO_EN_LA_MAC, BOTON_COMPLETAR } from "./nombres-del-hogar.mjs";
 import { proyectarSinMontos } from "./pagos-contrato.mjs";
 import { celda, hueco, fraseDeRecomendacion, notas, notaProvisional } from "./pagos-pantalla.mjs";
@@ -948,7 +949,7 @@ export function seccionesDelTablero(t, { hrefNivel, montos = true, fichaEn = nul
   // start). It is a thunk table so a replaced section is never composed; `antes` is the panel drawn above them.
   const bloques = {
     hoy: () => bloque("hoy", "Hoy", "disponible, próximos pagos y alertas",
-      par(seccionHoy(m, notasDelTablero(), { vinculos, overview: true }), seccionProximos(m, notasDelTablero(), { fichaEn, registroEn, vinculos })) + seccionEspera(m, { enlaces })),
+      par(seccionHoy(m, notasDelTablero(), { vinculos, overview: true }), seccionProximos(m, notasDelTablero(), { fichaEn, registroEn, vinculos })) + seccionEspera(m, { enlaces }) + seccionHermanos(m, notasDelTablero())),
     nivel: () => bloqueNivel(m, hrefNivel, fijarEn),
     mes: () => bloquePlegable("mes", "Este mes", "ingresos y gastos, presupuesto por categoría y ritmo de gasto",
       par(seccionIngresoGasto(m, { montos, vinculos }), seccionPresupuesto(m, { montos, vinculos })) + seccionMes(m, { montos, ancho: 960, alto: 220 })),
@@ -994,6 +995,6 @@ export function tableroCompleto(t, opciones = {}) {
 export function tableroCompacto(t, { montos = false } = {}) {
   const m = montos ? t : proyectarSinMontos(t);
   return `<div class="tablero compacto" id="tablero" data-tablero="compacto">`
-    + `${seccionHoy(m, notasDelTablero(), { derivacion: false, plegable: false })}${seccionProximos(m, notasDelTablero(), { h: 2, plegable: false })}${seccionMes(m, { montos, h: 2 })}${seccionLimitesCompacta(m, { montos, h: 2 })}${seccionEspera(m, { compacto: true, h: 2 })}`
+    + `${seccionHoy(m, notasDelTablero(), { derivacion: false, plegable: false })}${seccionProximos(m, notasDelTablero(), { h: 2, plegable: false })}${seccionMes(m, { montos, h: 2 })}${seccionLimitesCompacta(m, { montos, h: 2 })}${seccionEspera(m, { compacto: true, h: 2 })}${seccionHermanos(m, notasDelTablero(), { h: 2 })}`
     + `${seccionMetasCompacta(m, { montos, h: 2 })}</div>`;
 }

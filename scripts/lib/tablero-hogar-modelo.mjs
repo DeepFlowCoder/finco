@@ -104,6 +104,7 @@ export const MOTIVOS_DEL_TABLERO = Object.freeze({
   "desglose-no-cuadra": "las referencias por categoría no suman el tope del gasto libre del mes: no se dibujan dos números que no casan",
   "metas-no-leidas": "esta superficie no leyó las metas del libro",
   "metas-ilegibles": "las metas o sus movimientos no se pudieron leer del libro",
+  "libro-de-padres-sin-leer": "no se pudo leer el hogar de tus padres (quizá está cerrado en tu Mac): lo que te deben tus hermanos y lo que les debes no se sabe ahora, y no es un cero",
 });
 
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -442,7 +443,7 @@ export function construirTableroHogar({
   const prestamoPor = new Map(modelo.prestamos.map((p) => [p.etiqueta, p]));
   const necesarioPor = new Map(modelo.necesarios.map((n) => [n.etiqueta, n]));
   const sinFecha = [
-    // What you owe a sibling in the parents' book is no payment missing its date: «Pagos y deuda» draws it.
+    // What you owe a sibling in the parents' book is no payment missing its date: «Pagos y deuda» and «Con tus hermanos» draw it.
     ...ag.sin_fecha.filter((s) => s.entidad !== "familiar").map((s) => ({
       clase: s.entidad === "prestamo" ? "mensualidad" : s.entidad === "gasto_fijo" ? "gasto-fijo" : s.entidad,
       etiqueta: s.etiqueta,
@@ -519,7 +520,24 @@ export function construirTableroHogar({
     cobertura: { nivel: modelo.cobertura.nivel, comando: modelo.cobertura.comando ?? null },
   };
 
-  return { version: VERSION_TABLERO, hoy, nivel: niv, hoy_: hoyS, gasto, camino, proximos, deuda, mes, categorias, metas: metasT, espera, modelo_version: modelo.version };
+  return { version: VERSION_TABLERO, hoy, nivel: niv, hoy_: hoyS, gasto, camino, proximos, deuda, mes, categorias, metas: metasT, espera, hermanos: hermanosDelTablero(modelo), modelo_version: modelo.version };
+}
+
+/**
+ * «Con tus hermanos» (FC-Entry 153): per sibling, what they owe you («Por cobrar», the payments model's reimbursements) and
+ * what you owe them («Por pagar», its undated agenda lines), as that model read them from the parents' shared book. Null when
+ * this page read no book: this Mac holds no bridge, or the page is not the administrator's. A book that could not be read
+ * is one named gap for both sides, never two empty lists.
+ */
+function hermanosDelTablero(modelo) {
+  const r = modelo.reembolsos;
+  if (!Array.isArray(r?.por_persona)) return null;
+  if (r.recuperable.estado === "sin-dato") return { leido: false, motivo: "libro-de-padres-sin-leer", glosa: glosa("libro-de-padres-sin-leer") };
+  return {
+    leido: true,
+    te_deben: r.por_persona.map((x) => ({ nombre: x.nombre, monto: copiar(x.centavos) })),
+    les_debes: modelo.agenda.sin_fecha.filter((s) => s.entidad === "familiar").map((s) => ({ nombre: s.etiqueta, monto: copiar(s.monto) })),
+  };
 }
 
 /**
@@ -688,6 +706,7 @@ export function validarTableroHogar(t) {
     if (mt.choque != null && (!Array.isArray(mt.choque.metas) || !mt.choque.metas.length || !mt.choque.aportacion || !mt.choque.a_deuda)) e.push("metas.choque:incompleto");
     if (!mt.leidas && !(typeof mt.glosa === "string" && mt.glosa.trim())) e.push("metas:motivo-sin-glosa");
   }
+  if (t.hermanos != null && !t.hermanos.leido && !(typeof t.hermanos.glosa === "string" && t.hermanos.glosa.trim())) e.push("hermanos:motivo-sin-glosa");
   // «Completar» (recibo 0313): sólo lo que la lista cerrada nombra, con su identidad entera.
   const completarMal = (c) => c != null && !(c && typeof c === "object" && typeof c.etiqueta === "string" && c.etiqueta.trim()
     && Object.values(COMPLETAR_POR_MOTIVO).some((k) => k.entidad === c.entidad && k.campo === c.campo));

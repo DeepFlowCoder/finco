@@ -126,3 +126,12 @@ export async function actualizar(o, { linea_hash } = {}) {
   conLibroPropio(o.rutaDb, (db) => guardarRespuestaDeGasto(db, linea_hash, { gasto_id: c.guardado.gasto_id, parte: c.libro.parte, estado: c.libro.estado, en: o.ahora }));
   return { ok: true, estado: c.libro.estado, parte: c.libro.parte, centavos: c.guardado.centavos };
 }
+
+/**
+ * The book's «estado» for the board's «Con tus hermanos»: null, decided without starting anything, when this Mac holds no
+ * bridge; otherwise a promise of the reading (puente-cliente.mjs `leerVistaDelPuente`). `o` = {hogarDir} plus the options
+ * of puente-cliente.mjs (a test's list and spawn).
+ */
+export function leer({ hogarDir, ...opciones }) {
+  return cuentaDelPuente({ hogarDir, ...opciones }) ? leerVistaDelPuente({ hogarDir, ...opciones }) : null;
+}

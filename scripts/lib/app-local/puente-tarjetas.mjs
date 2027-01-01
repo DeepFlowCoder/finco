@@ -1,10 +1,11 @@
 // The bridge's cards in «Tus tarjetas» (FC-Entry 153): «Mandar al hogar de tus padres», «¿Es su pago?» and «Tu parte cambió».
 // They exist only for the household's administrator, the one person linked in both households; the partner's page never
-// asks the other installation, so the book's names and positions never reach it.
+// asks the other installation, so the book's names and positions never reach it. The same rule reads the book for the
+// board's «Con tus hermanos» (`libroDelPuente`).
 import { RUTAS } from "./contrato.mjs";
 import { personaDePeticion } from "./hogar-de-tarjetas.mjs";
 import { dirDelHogar } from "../acciones/aparatos.mjs";
-import { ver as verPuente } from "../acciones/puente.mjs";
+import { ver as verPuente, leer as leerPuente } from "../acciones/puente.mjs";
 import { palabrasDelPuente } from "../puente-contrato.mjs";
 import { pesos } from "../pesos.mjs";
 import { fechaCorta } from "../fecha-palabras.mjs";
@@ -89,4 +90,14 @@ export function tarjetasDelPuente(ctx, insumos, hoy) {
   if (!insumos || personaDePeticion(ctx) !== "titular") return [];
   const e = verPuente(opcionesDelPuente(ctx, insumos, hoy));
   return e ? e.then((x) => tarjetasDe(x, insumos.ledger?.base ?? [])) : [];
+}
+
+/**
+ * The parents' book for the board's «Con tus hermanos»: null at once for anyone but the administrator, or when this Mac
+ * holds no bridge; otherwise a promise of its reading (a refusal too), read now and kept nowhere.
+ */
+export function libroDelPuente(ctx) {
+  if (personaDePeticion(ctx) !== "titular") return null;
+  const o = opcionesDelPuente(ctx, null);
+  return o.hogarDir ? leerPuente(o) : null;
 }
