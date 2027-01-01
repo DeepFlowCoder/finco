@@ -24,8 +24,8 @@ function registroPropio(rutaDb) {
 }
 
 /**
- * Without a labelled charge, an incoming transfer of the last 60 days that names someone, or a row already sent, the other
- * side is not asked.
+ * Without a labelled charge, an incoming transfer of the last 60 days that names someone, a row already sent or a «Sí»
+ * still on its way, the other side is not asked.
  */
 const hayQueVer = (filas, etiquetas, puente, desde) => puente.gastos.size > 0 || [...puente.pagos.values()].some((p) => p.estado === "enviando")
   || filas.some((f) => (f.monto_centavos > 0 && f.remitente && f.fecha >= desde) || (f.monto_centavos < 0 && destinoDe(etiquetas.get(f.linea_hash))));
