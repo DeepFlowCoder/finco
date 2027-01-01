@@ -91,16 +91,15 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
 .cabeza nav{display:flex;gap:var(--sp-1);flex:1;min-width:0}
 /* The household's name is an item of its own beside «finco». Without the name (the phone, a bare dispatch) nothing is
-   there for the layout. It gives way («…») never below a 44 px target, and a long one never pushes the destinations over
-   the controls. In a browser's bar it gives way first; the window gives it the room first (below). */
+   there for the layout. It takes the room before the version and its control, which give way («…») first; it gives way
+   itself never below a 44 px target, and a long one never pushes the destinations over the controls. Every bar served
+   with the name has «Ocultar montos», whose rules below give the version and its control their zero basis. */
 .cabeza:has(.hogar-cabeza) .marca{margin-right:var(--sp-1)}
 .cabeza a.hogar-cabeza{display:inline-block;flex:0 10 auto;margin-right:var(--sp-4);min-width:var(--ctl);min-height:var(--ctl);line-height:var(--ctl);padding:0 var(--sp-2);border-radius:var(--r-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);font-weight:600;color:var(--suave);text-decoration:none}
 .cabeza a.hogar-cabeza:hover{background:var(--papel);color:var(--tinta)}
-/* With the name and the sections in the row, the sections keep their width, and in a browser's bar the version and its
-   button keep theirs too. Below 1440 px the sections drop their icons and the version its date, as every window's bar
-   does from 1150 px down, so a 1280 or 1200 px window shows the name whole. At 760 px and below the sections are gone
-   and the window's rules further down share the row out. */
-@media (min-width:761px){.cabeza:has(.hogar-cabeza) nav{flex:1 0 auto}.cabeza:has(.hogar-cabeza)>a.version,.cabeza:has(.hogar-cabeza)>a.actualizar{flex-shrink:0}}
+/* With the name and the sections in the row, the sections keep their width (below). Below 1440 px they drop their icons
+   and the version its date, as every window's bar does from 1150 px down, so a 1280 or 1200 px window shows the name
+   whole. */
 @media (max-width:1439px){.cabeza:has(.hogar-cabeza) .v-mas,.cabeza:has(.hogar-cabeza) a.destino svg{display:none}.cabeza a.hogar-cabeza{margin-right:var(--sp-2)}}
 /* In the window the name counts 44 px in a wrapping row's line breaks, as the version and the control do (zero basis,
    below), so a long name never breaks the bar's first line. It takes the room first, up to its whole width, and the

@@ -30,7 +30,7 @@ const INSTALLED = { estado: "instalada", version: "v1.12.3", desde: "2026-11-20"
 const EDITED = { estado: "adelantada", version: "v1.12.3", cambios: 12, sucio: true };
 const CAPTAIN = { persona: "titular", nombre: "Capitán sintético", rol: "capitan" };
 const PARTNER = { persona: "pareja", nombre: "Pareja sintética", rol: "escritura" };
-// An invented household name long enough to be cut in every window narrower than the widest.
+// An invented household name long enough that the bar must cut it wherever the row runs short.
 const LONG_NAME = "Casa de mis padres y mis hermanos";
 
 const CHIP = /<a class="version"[^>]*>[\s\S]*?<\/a>/;
