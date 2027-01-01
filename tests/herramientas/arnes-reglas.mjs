@@ -25,9 +25,30 @@ export function countH1(html) {
   return (html.match(/<h1[\s>]/g) ?? []).length;
 }
 
-/** How many filled (solid accent) buttons a page has: one main action. */
+const SOLID_ACCENT = /\bbackground(?:-color)?\s*:\s*var\(--t-acento\)\s*(?:;|$)/;
+
+/**
+ * The classes the page's own CSS paints with the solid accent in a rule of their own (`.tj-enviar{…background:var(--t-acento)}`),
+ * as the message box's «Enviar» was. A compound or conditional selector (`main:not(:has(.is-filled)) button.k-boton.is-preview`)
+ * is not one: that fill depends on the rest of the page.
+ */
+function classesWithSolidFill(html) {
+  const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+  const clases = new Set();
+  for (const [, selectores, bloque] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!SOLID_ACCENT.test(bloque)) continue;
+    for (const s of selectores.split(",")) { const m = /^\s*\.([\w-]+)\s*$/.exec(s); if (m) clases.add(m[1]); }
+  }
+  return clases;
+}
+
+/** How many filled (solid accent) buttons a page has: one main action. `k-boton is-filled`, or a class painted like it. */
 export function countFilledButtons(html) {
-  return (html.match(/<(?:button|a)\b[^>]*\bk-boton\b[^>]*\bis-filled\b/g) ?? []).length;
+  const propias = classesWithSolidFill(html);
+  return [...html.matchAll(/<(?:button|a)\b[^>]*?\sclass="([^"]*)"/g)].filter((m) => {
+    const clases = m[1].split(/\s+/);
+    return (clases.includes("k-boton") && clases.includes("is-filled")) || clases.some((c) => propias.has(c));
+  }).length;
 }
 
 /**

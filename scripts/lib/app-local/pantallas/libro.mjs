@@ -24,14 +24,17 @@ const campos = (o) => Object.entries(o).map(([k, v]) => oculto(k, v)).join("");
 const TIPOS_DE_RECIBO = "image/jpeg,image/png,application/pdf";
 const estadoDe = (t) => (t.aviso ? "aviso" : t.etiqueta === "Para revisar" ? "revisar" : "espera");
 
-/** One button of a card. `i` is the card's place in the deck, so an answer lands where the person was. */
-function boton(a, t, i, total) {
-  const relleno = a.lleno ? " is-filled" : "";
+/**
+ * One button of a card. `i` is the card's place in the deck, so an answer lands where the person was. The judge's filled answer
+ * stays filled only on the card that holds the page's one main action (`llena`); elsewhere it is bordered.
+ */
+function boton(a, t, i, total, llena) {
+  const relleno = a.lleno && llena ? " is-filled" : "";
   if (a.tipo === "enlace") {
     const destino = a.destino === "saldos" ? RUTAS.libroSaldos
       : a.destino === "elegir" ? enlace(RUTAS.tarjetas, { elegir: t.id, n: i + 1 })
         : enlace(RUTAS.tarjetas, { n: ((i + 1) % total) + 1 });
-    return `<a class="${a.lleno ? "k-boton is-filled" : "k-action"}" href="${esc(destino)}">${esc(a.texto)}</a>`;
+    return `<a class="${a.lleno ? `k-boton${relleno}` : "k-action"}" href="${esc(destino)}">${esc(a.texto)}</a>`;
   }
   // «Adjuntar recibo» posts to the box's own route, the one that takes a file: with a script, choosing the file sends it.
   if (a.tipo === "recibo") {
@@ -44,12 +47,12 @@ function boton(a, t, i, total) {
   return `<form class="pd-acto" method="post" action="${accion}">${campos(datos)}${oculto("n", String(i + 1))}<button class="k-boton${relleno}" type="submit">${esc(a.texto)}</button></form>`;
 }
 
-function tarjeta(t, i, total) {
+function tarjeta(t, i, total, llena) {
   return `<article class="tj-tarjeta" data-tarjeta="${esc(t.id)}" data-estado="${estadoDe(t)}">`
     + `<div class="tj-cab"><span class="tj-estado">${esc(t.etiqueta)}</span><span class="tj-juez">${esc(t.fuente)}</span></div>`
     + `<h2 class="tj-titulo">${esc(t.titulo)}</h2>${t.pre ? `<p class="tj-detalle lb-pre">${esc(t.pre)}</p>` : ""}`
     + `${t.cifra ? `<p class="tj-cifra">${esc(t.cifra)}</p>` : ""}<p class="tj-detalle">${esc(t.nota)}</p>`
-    + `<div class="tj-acciones">${t.acciones.map((a) => boton(a, t, i, total)).join("")}</div></article>`;
+    + `<div class="tj-acciones">${t.acciones.map((a) => boton(a, t, i, total, llena)).join("")}</div></article>`;
 }
 
 /** «Antes de guardar» of a withdrawal, in the card's place: the save carries the token the book's simulation gave. */
@@ -67,8 +70,11 @@ function cuenta(l) {
 function deck(l) {
   if (!l.tarjetas.length) return `<p class="tj-vacio">No tienes nada por resolver en este hogar.</p>`;
   const total = l.tarjetas.length, i = Math.min(l.indice, total - 1);
-  const dibujada = (t, k) => (l.confirmar?.id === t.id ? confirmacion(l.confirmar, k) : tarjeta(t, k, total));
   const suelta = l.confirmar && !l.tarjetas.some((t) => t.id === l.confirmar.id) ? confirmacion(l.confirmar, i) : "";
+  // The page's one filled button: a withdrawal waiting for its «sí», else the first shown card whose judge fills an answer.
+  const vistas = l.vista === "lista" ? l.tarjetas : [l.tarjetas[i]];
+  const llena = suelta || vistas.some((t) => t.id === l.confirmar?.id) ? null : vistas.find((t) => t.acciones.some((a) => a.lleno))?.id;
+  const dibujada = (t, k) => (l.confirmar?.id === t.id ? confirmacion(l.confirmar, k) : tarjeta(t, k, total, t.id === llena));
   if (l.vista === "lista") {
     return `${suelta}<div class="tj-baraja">${l.tarjetas.map(dibujada).join("")}</div><p class="tj-pie"><a class="k-action" href="${RUTAS.tarjetas}">Ver una a la vez</a></p>`;
   }

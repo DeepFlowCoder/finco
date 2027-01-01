@@ -63,7 +63,10 @@ function otrasCategorias(t) {
   return `<details class="tj-otras"${nuevo ? " open" : ""}><summary>${nuevo ? "Elige una categoría" : "Otra categoría"}</summary><div class="tj-categorias">${botones}</div></details>`;
 }
 
-/** One card. The first action is the card's own answer (`acciones[0]`): it goes last and filled, after the quieter ones. */
+/**
+ * One card. The first action is the card's own answer (`acciones[0]`): it goes last, after the quieter ones, filled only on the
+ * card that holds the page's one main action (`c.llena`) and bordered on the others.
+ */
 function tarjeta(t, c) {
   const { simulacion, etiquetaSim } = c;
   if (simulacion && simulacion.id === t.id) {
@@ -76,7 +79,7 @@ function tarjeta(t, c) {
   const saltar = t.clasificar || t.antiguo ? `<a class="k-action" rel="nofollow" href="${href({ c: "ratos", r: c.saltadas + 1, ...(c.vista === "lista" ? { vista: "lista" } : {}) })}">Saltar</a>` : "";
   const preguntar = t.preguntar
     ? `<form class="pd-acto" method="post" action="${RUTAS.tarjetasMensaje}">${oculto("texto", t.preguntar)}${oculto("accion", "preguntar")}<button class="k-action" type="submit" data-preguntar>Preguntar</button></form>` : "";
-  const botones = saltar + preguntar + llenas.map((a) => accion(a, t, a === t.acciones[0] && !t.aviso, "tarjetas")).join("");
+  const botones = saltar + preguntar + llenas.map((a) => accion(a, t, c.llena === t.id, "tarjetas")).join("");
   const contexto = [t.detalle, t.lista?.join(" · ")].filter(Boolean).join(" · ");
   const puedeAnotar = c.rol !== "lectura";
   const clasificar = t.clasificar && puedeAnotar ? `${t.clasificar.marcas ? marcas(t.clasificar.marcas) : ""}${otrasCategorias(t)}` : "";
@@ -161,13 +164,22 @@ function caja(hogar, cfo, sinCfo) {
     + `<summary aria-label="Subir un PDF"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l9-9a3.7 3.7 0 0 1 5.2 5.2l-9 9a1.8 1.8 0 0 1-2.6-2.6l8.3-8.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>`
     + `<div class="tj-clip-panel"><label>PDF<input type="file" name="pdf" accept="application/pdf,.pdf" multiple required data-subir-pdf data-con-nota></label>`
     + `<label>Nota para este PDF (opcional)<input type="text" name="nota" maxlength="500" autocomplete="off"></label>`
-    + `<button class="k-boton is-filled" type="submit">Subir el PDF</button></div></details></form>`;
+    + `<button class="k-boton" type="submit">Subir el PDF</button></div></details></form>`;
   const texto = `<form class="tj-texto" method="post" action="${RUTAS.tarjetasMensaje}">${oculto("desde", "tarjetas")}`
     + `<input class="tj-campo" type="text" name="texto" data-caja-texto placeholder="Escribe aquí" aria-label="Gasto, función o pregunta" autocomplete="off" maxlength="1000">`
     + `<button class="tj-enviar" type="submit" data-caja-enviar>Enviar</button>`
     + (sinCfo ? "" : `<button class="k-action" type="submit" name="accion" value="preguntar" data-caja-preguntar hidden>Preguntar al CFO</button>`) + `</form>`;
   return `<div class="tj-caja" data-caja data-funciones="${esc(JSON.stringify(FUNCIONES_PARA_EL_NAVEGADOR))}" data-hogar="${esc(hogar)}"${cfo ? ` data-cfo="${esc(cfo.frase)}"` : sinCfo ? " data-sin-cfo" : ""} data-gasto="${RUTAS.anotarLinea}" data-mensaje="${RUTAS.tarjetasMensaje}">`
     + `<div class="tj-fila">${clip}${texto}</div><p class="tj-destino" data-caja-destino>${esc(describirDestino({ tipo: "vacio" }, "", hogar))}</p></div>`;
+}
+
+/**
+ * The card that holds the page's one filled button: none while a save waits on a shown card or the reply to the person's message
+ * carries its own, else the first shown card still due: a done card or a notice never takes it, as on the board.
+ */
+function duenaDelLleno(t, visibles) {
+  if (t.mensaje?.cfo || t.mensaje?.boton || visibles.some((x) => x.id === t.simulacion?.id || x.id === t.etiquetaSim?.id)) return null;
+  return visibles.find((x) => !x.hecho && !x.aviso && x.acciones.length)?.id ?? null;
 }
 
 const cuenta = (n, a) => `${n} por resolver${a ? ` · ${a} ${a === 1 ? "aviso" : "avisos"}` : ""}`;
@@ -190,8 +202,8 @@ export function paginaTarjetas(estado) {
     cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}"><p class="tj-persona">${frase}</p>${interruptor(t)}${antes}${avance(t.avance)}${vacio}${cfo}</section>`;
   } else {
     const indice = Math.min(t.indice, t.abiertas.length - 1);
-    const c = { ...t, indice, simulacion: t.simulacion, etiquetaSim: t.etiquetaSim };
     const visibles = t.vista === "lista" ? t.abiertas : [t.abiertas[indice]];
+    const c = { ...t, indice, simulacion: t.simulacion, etiquetaSim: t.etiquetaSim, llena: duenaDelLleno(t, visibles) };
     cuerpo = `<section class="tj" data-tarjetas data-carril="${esc(t.carril)}" data-vista="${esc(t.vista)}"><p class="tj-persona">${frase} · ${esc(cuenta(t.conteos[t.carril] - avisos, avisos))}</p>${interruptor(t)}`
       + `${antes ? `<div class="tj-baraja">${antes}</div>` : ""}${avance(t.avance)}<div class="tj-baraja">${visibles.map((x) => tarjeta(x, c)).join("")}</div>${paginador(c, t.abiertas.length)}${aLaVista(t)}${cfo}</section>`;
   }
@@ -214,7 +226,8 @@ export function paginaHogares(estado) {
 }
 
 // Tokens only (`--t-*`, `--sp-*`, `--r-*`): the card is one raised surface with a quiet head, the figure in the numeric face,
-// and the actions in a row that wraps, the filled one last. A card sets 44 px targets for every control.
+// and the actions in a row that wraps, the filled one last. A card sets 44 px targets for every control. «Enviar» is tinted, never
+// filled: the page's one solid accent belongs to a card's answer.
 // The clip's panel opens above its own `<details>` box, so the clip undoes the base sheet's accordion rules for every
 // details and summary: their `overflow:hidden` cut the whole panel away, and the summary's padding and +/− marker hid the icon.
 // A mark drops the base sheet's button margin (8 px above, 12 px below), which stood a card's two marks far apart, and its
@@ -259,7 +272,7 @@ export const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin
 .tj-texto{display:flex;flex:1;flex-wrap:wrap;gap:var(--sp-2);min-width:0}
 .tj-texto [data-caja-preguntar]{flex:1 1 100%;width:auto}
 .tj-campo{flex:1 1 8rem;width:auto;min-width:0;height:48px;padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit}
-.tj-enviar{flex:none;width:auto;height:48px;margin:0;padding:0 var(--sp-3);border:0;border-radius:var(--r-2);background:var(--t-acento);color:var(--t-sobre-acento);font:inherit;font-weight:600}
+.tj-enviar{flex:none;width:auto;height:48px;margin:0;padding:0 var(--sp-3);border:0;border-radius:var(--r-2);background:var(--t-acento-suave);color:var(--t-acento-texto);font:inherit;font-weight:600}
 .tj-caja [hidden]{display:none}
 .tj-clip details,.tj-clip details[open]{position:relative;overflow:visible;margin:0;padding:0;border:0;border-radius:0;background:none}
 .tj-clip summary{display:flex;align-items:center;justify-content:center;width:48px;height:48px;min-height:0;padding:0;list-style:none;cursor:pointer;border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta)}

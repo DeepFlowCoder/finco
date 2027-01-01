@@ -149,6 +149,23 @@ test("a shared book's phone opens on its cards: the template asks who paid, othe
   assert.match(posicion.html, /de \$4,200 en gastos · \$1,400 te tocan/);
 });
 
+test("each sheet of a shared book keeps one filled button, «Enviar» counted: in the list only the first card that asks for something fills it", async (t) => {
+  const h = await casa(t);
+  conAbuela(h);
+  for (const p of LISTA) {
+    for (const d of [RUTAS.tarjetas, `${RUTAS.tarjetas}?vista=lista`, RUTAS.libroSaldos, RUTAS.libroResumen, `${RUTAS.tarjetas}?hechas=1`]) {
+      const r = await h.pedir(p, "GET", d);
+      assert.equal(r.codigo, 200);
+      assert.ok(countFilledButtons(r.cuerpo) <= 1, `${p.nombre} ${d}: ${countFilledButtons(r.cuerpo)} filled buttons`);
+    }
+  }
+  const cartas = tarjetasDe(await lista(h, BETO));
+  assert.deepEqual(cartas.filter((x) => x.html.includes("is-filled")).map((x) => x.titulo), [cartas[0].titulo], "the first card holds the page's main action");
+  assert.match(tarjeta(await lista(h, BETO), "Gas · pagó Carla").html, /<button class="k-boton" type="submit">Se ve bien<\/button>/, "a later card keeps its answer as a bordered button");
+  const pasos = (await h.pedir(ANA, "GET", RUTAS.libroSaldos)).cuerpo;
+  assert.equal([...pasos.matchAll(/<li><b>[^<]+ → [^<]+<\/b>/g)].length, 3, "Ana sees three steps to square up, each with its button");
+});
+
 test("«Otra persona» lists who else can have paid; «Lo pagué yo» notes the template's expense today and its card leaves until the next month", async (t) => {
   const h = await casa(t);
   const plantilla = tarjeta((await h.pedir(ANA, "GET", RUTAS.tarjetas)).cuerpo, "Cuidadora de octubre: ¿quién pagó?");
