@@ -82,23 +82,23 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 /* How tall the sticky bar stands, for whatever must stop below it (the row a link opens, such as /pagos#…). CSS cannot
    read an element's height, so this adds up the bar's own sizes: one row is its 56 px minimum; with the identity row
    (.cara) the bar wraps into the first row (--ctl), its gap (--sp-1), the identity row (--ctl) and two 1 px borders.
-   The sum holds because the identity row never wraps (see .cara below) and, in the Mac window up to 760 px, a grid keeps
-   the first row from wrapping too. The Mac window adds a line for the sections from 761 to 1000 px and one for its update
-   control at 480 px and below, and sums again in those media queries, further down. */
+   The sum holds because the identity row never wraps (see .cara below) and, in the Mac window up to 760 px, the first row
+   breaks only where the rules there say. The Mac window adds a line for the sections from 761 to 1000 px and one for the
+   version and its update control at 480 px and below, and sums again in those media queries, further down. */
 :root{--alto-cabeza:calc(56px + env(safe-area-inset-top))}
 :root:has(.cabeza .cara){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
 .cabeza nav{display:flex;gap:var(--sp-1);flex:1;min-width:0}
-/* The household's name is an item of its own beside «finco», so the window's grids at 760 px and below give it a column
-   of its own. Without the name (the phone, a bare dispatch) nothing is there for the layout. The name gives way first
-   («…»), never below a 44 px target, and a long one never pushes the destinations over the controls. */
+/* The household's name is an item of its own beside «finco». Without the name (the phone, a bare dispatch) nothing is
+   there for the layout. Beside the sections it gives way first («…»), never below a 44 px target, and a long one never
+   pushes the destinations over the controls. At 760 px and below the window's rules further down share the room out. */
 .cabeza:has(.hogar-cabeza) .marca{margin-right:var(--sp-1)}
 .cabeza a.hogar-cabeza{display:inline-block;flex:0 10 auto;margin-right:var(--sp-4);min-width:var(--ctl);min-height:var(--ctl);line-height:var(--ctl);padding:0 var(--sp-2);border-radius:var(--r-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);font-weight:600;color:var(--suave);text-decoration:none}
 .cabeza a.hogar-cabeza:hover{background:var(--papel);color:var(--tinta)}
 /* With the name and the sections in the row, the sections, the version and its button keep their width and the name alone
    is cut short. Below 1440 px the sections drop their icons and the version its date, as every window's bar does from
    1150 px down, so a 1280 or 1200 px window shows the name whole. At 760 px and below the sections are gone and the
-   version and the button give way as they do without the name. */
+   window's rules further down share the row out. */
 @media (min-width:761px){.cabeza:has(.hogar-cabeza) nav{flex:1 0 auto}.cabeza:has(.hogar-cabeza)>a.version,.cabeza:has(.hogar-cabeza)>a.actualizar{flex-shrink:0}}
 @media (max-width:1439px){.cabeza:has(.hogar-cabeza) .v-mas,.cabeza:has(.hogar-cabeza) a.destino svg{display:none}.cabeza a.hogar-cabeza{margin-right:var(--sp-2)}}
 /* In the window the name counts 44 px in a wrapping row's line breaks, as the version and the control do (zero basis,
@@ -112,7 +112,7 @@ html[data-ventana] .cabeza:has(>a.hogar-cabeza)>a.version,html[data-ventana] .ca
 .cabeza form{margin:0 0 0 auto}
 .cabeza button{width:auto;min-height:var(--ctl);padding:0 var(--sp-3);margin:0;font-size:var(--t-xs);font-weight:600;border:0;border-radius:var(--r-2);background:none;color:var(--suave);white-space:nowrap}
 .cabeza button:hover{background:var(--papel);color:var(--tinta)}
-/* «Ocultar montos» and «apagar la app» share one box, so the bar keeps the four items its grids below count. Without the
+/* «Ocultar montos» and «apagar la app» share one box, so the bar's end is one column of the window's grid below. Without the
    control (a phone, a window with no place to keep the mode) the box draws nothing and «apagar la app» stands as before.
    The box never narrows below its two buttons: a flex row or a grid column that squeezes it draws «apagar la app» over
    what stands to its left. */
@@ -165,8 +165,8 @@ html[data-ventana] .cabeza a.actualizar{display:inline-flex}
    takes about 11% more. So below 1150 px the icons go (the names stay), and from 761 to 1000 px the sections take a
    line of their own under the rest, where all five fit whole down to 761 px even in the fallback font, and the version
    comes back beside «finco» (hidden there in a browser's bar). The bar then stands two lines of 44 px and --alto-cabeza
-   adds them up; the first line never breaks, since the version and the control count 44 px each in its line breaks (see
-   above). A bar with no sections (a shared book's) keeps one row. */
+   adds them up; the first line never breaks, since the household's name, the version and the control count 44 px each in
+   its line breaks (see above). A bar with no sections (a shared book's) keeps one row. */
 @media (min-width:761px) and (max-width:1149px){html[data-ventana] .cabeza a.destino svg{display:none}}
 @media (min-width:761px) and (max-width:1000px){
 html[data-ventana] .cabeza:has(a.destino){flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}
@@ -176,36 +176,29 @@ html[data-ventana] .cabeza a.version{display:inline-flex}
 :root[data-ventana]:has(.cabeza a.destino){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 1px + env(safe-area-inset-top))}
 :root[data-ventana]:has(.cabeza a.destino):has(.cabeza .cara){--alto-cabeza:calc(3*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
 }
-/* From 480 px down the first row takes two lines of 44 px: «finco», the version and «apagar la app» on the first, the
-   control alone on the second. A grid places them, not a wrapping row: a wrapping row breaks where the words' widths say
-   (one, two or three lines, 24 or 44 px tall), and --alto-cabeza can only add up heights it knows. When the first line
-   runs short the version gives way («…»), as on the phone. The control's left edge lines up with «finco». */
+/* From 480 px down the first row takes two lines of 44 px: «finco», the household's name and the bar's end on the first,
+   the version and its control on the second (beside the version as well, «apagar la app» ran 17 px past a 320 px window
+   in the wide fallback font). A wrapping row breaks where the words' widths say, and --alto-cabeza can only add up
+   heights it knows, so here the words never decide a break: a box of the full width (::after) breaks the line, and
+   whatever may give way counts 44 px in the line (zero basis). The name and the control take the room first, up to
+   their whole width; the version gives way («…»). */
 @media (max-width:480px){
 html[data-ventana] .cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}
-html[data-ventana] .cabeza:has(>a.actualizar){display:grid;grid-template-columns:auto minmax(var(--ctl),max-content) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
-html[data-ventana] .cabeza>a.actualizar{grid-row:2;grid-column:1/-1;justify-self:start;max-width:100%;margin-left:0}
-/* With the household's name, the first line has no room for the version as well: in the wide fallback font «apagar la
-   app» ran 17 px past a 320 px window. So the first line holds «finco», the name and the bar's end, and the version joins
-   its control on the second, in the same two lines. Here a wrapping row keeps its breaks: a box of the full width
-   (::after) breaks the line, and whatever may give way counts 44 px in the line (zero basis). The name and the control
-   take the room first, up to their whole width; the version gives way («…»). */
-html[data-ventana] .cabeza:has(>a.actualizar):has(>a.hogar-cabeza){display:flex}
-html[data-ventana] .cabeza:has(>a.actualizar):has(>a.hogar-cabeza)::after{content:"";order:2;flex-basis:100%}
-html[data-ventana] .cabeza:has(>a.actualizar)>a.hogar-cabeza{flex:1000 1 0;max-width:max-content}
-html[data-ventana] .cabeza:has(>a.hogar-cabeza)>a.version{order:3;flex:1 1 0;max-width:max-content}
-html[data-ventana] .cabeza:has(>a.hogar-cabeza)>a.actualizar{order:3;flex:1000 1 0;max-width:max-content;min-width:var(--ctl);margin-left:var(--sp-2)}
-html[data-ventana] .cabeza .cara{grid-column:1/-1}
+html[data-ventana] .cabeza:has(>a.actualizar)::after{content:"";order:2;flex-basis:100%}
+html[data-ventana] .cabeza>a.hogar-cabeza{flex:1000 1 0;max-width:max-content}
+html[data-ventana] .cabeza>a.version{order:3;flex:1 1 0;max-width:max-content}
+html[data-ventana] .cabeza>a.actualizar{order:3;flex:1000 1 0;max-width:max-content;min-width:var(--ctl);margin-left:var(--sp-2)}
 :root[data-ventana]:has(.cabeza>a.actualizar){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 1px + env(safe-area-inset-top))}
 :root[data-ventana]:has(.cabeza>a.actualizar):has(.cabeza .cara){--alto-cabeza:calc(3*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
 }
 /* From 481 to 760 px the identity row makes the bar a wrapping row, where a long version such as «⊘ editado sin versión»
    beside the control and «apagar la app» would break the first row onto a line --alto-cabeza does not count (up to about
-   520 px in Helvetica's widths, 575 px in the wide fallback font). A grid keeps the first row on one line: the version
-   and the control give way («…»), as does the household's name, none below a control's 44 px. Above 760 px the first
-   row fits: up to 1000 px the sections leave it for a line of their own (above). */
+   520 px in Helvetica's widths, 575 px in the wide fallback font). A grid keeps the first row on one line, a column each
+   for «finco», the household's name, the version, the control, the emptied sections and the bar's end: the name, the
+   version and the control give way («…»), none below a control's 44 px. Above 760 px the first row fits: up to 1000 px
+   the sections leave it for a line of their own (above). */
 @media (min-width:481px) and (max-width:760px){
-html[data-ventana] .cabeza:has(>a.actualizar):has(.cara){display:grid;grid-template-columns:auto repeat(2,minmax(var(--ctl),max-content)) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
-html[data-ventana] .cabeza:has(>a.actualizar):has(.cara):has(>a.hogar-cabeza){grid-template-columns:auto repeat(3,minmax(var(--ctl),max-content)) minmax(0,1fr) auto}
+html[data-ventana] .cabeza:has(>a.actualizar):has(.cara){display:grid;grid-template-columns:auto repeat(3,minmax(var(--ctl),max-content)) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
 html[data-ventana] .cabeza .cara{grid-column:1/-1}
 }
 /* THE HOUSEHOLD'S FACE (P3, SPEC-app-local§hogar H13): «Estás como: <nombre> · Novedades · Salir». Only the --hogar
