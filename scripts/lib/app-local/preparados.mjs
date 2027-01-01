@@ -6,7 +6,8 @@ import { preparadosPendientes } from "../acciones/preparados.mjs";
 import { nombreDeCategoria } from "../nombres-del-hogar.mjs";
 
 const JUEZ_DE_PREPARADOS = "Preparó tu CFO";
-const NOMBRE_DEL_TIPO = Object.freeze({ minimo: "el mínimo", pngi: "para no generar intereses", previsto: "el pago previsto", otro: "otro monto" });
+/** What follows «pago» for each kind, its preposition included: «de» + «el» is written «del». */
+const TRAS_PAGO = Object.freeze({ minimo: "del mínimo", pngi: "para no generar intereses", previsto: "del pago previsto" });
 const pesosDe = (monto) => `$${Number(monto).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
 /** The card of one draft, by its act. The labels are the real ones: they are read here, for this screen only. */
@@ -18,8 +19,8 @@ function tarjetaDePreparado(p) {
     { tipo: "linea", texto: "Descartar", ruta: RUTAS.tarjetasPreparadoDescartar, campos: { id: p.id } },
   ];
   if (p.acto === "pago-hecho") {
-    const que = c.tipo === "otro" ? pesosDe(c.monto) : NOMBRE_DEL_TIPO[c.tipo];
-    return { ...cab, titulo: `¿Ya pagaste ${c.etiqueta}?`, detalle: `Tu CFO entendió: pago de ${que} hecho el ${c.fecha}. Revisa antes de guardar; no se paga nada.`, acciones: acciones("Revisar y guardar") };
+    const que = c.tipo === "otro" ? `de ${pesosDe(c.monto)}` : TRAS_PAGO[c.tipo];
+    return { ...cab, titulo: `¿Ya pagaste ${c.etiqueta}?`, detalle: `Tu CFO entendió: pago ${que} hecho el ${c.fecha}. Revisa antes de guardar; no se paga nada.`, acciones: acciones("Revisar y guardar") };
   }
   if (p.acto === "gasto-dictado") {
     return { ...cab, titulo: `Gasto dictado: «${c.texto}»`, detalle: "Se anota como gasto provisional; hasta que lo guardes no cuenta.", acciones: acciones("Guardar gasto") };
