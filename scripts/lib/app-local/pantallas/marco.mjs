@@ -83,8 +83,8 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
    read an element's height, so this adds up the bar's own sizes: one row is its 56 px minimum; with the identity row
    (.cara) the bar wraps into the first row (--ctl), its gap (--sp-1), the identity row (--ctl) and two 1 px borders.
    The sum holds because the identity row never wraps (see .cara below) and, in the Mac window up to 760 px, a grid keeps
-   the first row from wrapping too. The Mac window at 480 px and below adds a line for its update control and sums again
-   in that media query, further down. */
+   the first row from wrapping too. The Mac window adds a line for the sections from 761 to 1000 px and one for its update
+   control at 480 px and below, and sums again in those media queries, further down. */
 :root{--alto-cabeza:calc(56px + env(safe-area-inset-top))}
 :root:has(.cabeza .cara){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
@@ -112,18 +112,20 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 .cabeza form.montos button[data-oculto]{color:var(--t-acento-texto);background:var(--t-acento-suave)}
 /* Where the row still runs short (the wide fallback font of a system without Helvetica Neue), the version and «Buscar
    versión nueva» give way («…»), never below a control's 44 px, and the destinations keep their width: a navigation that
-   shrinks to nothing draws its destinations over the control. */
-.cabeza:has(form.montos) nav{flex:none}
-.cabeza:has(form.montos)>a.version,.cabeza:has(form.montos)>a.actualizar{flex:1 1 0;max-width:max-content;min-width:var(--ctl)}
+   shrinks draws its destinations over «apagar la app». The window holds to this with or without «Ocultar montos». The
+   zero basis also keeps the two out of a wrapping row's line breaks: the line counts them at 44 px, so the window's
+   wrapping bar from 761 to 1000 px (below) never breaks its first row. */
+.cabeza:has(form.montos) nav,html[data-ventana] .cabeza nav{flex:none}
+.cabeza:has(form.montos)>a.version,.cabeza:has(form.montos)>a.actualizar,html[data-ventana] .cabeza>a.version,html[data-ventana] .cabeza>a.actualizar{flex:1 1 0;max-width:max-content;min-width:var(--ctl)}
 @media (max-width:1000px){.cabeza a.destino{padding:0 var(--sp-2);font-size:var(--t-xs)}.cabeza .marca{margin-right:var(--sp-2)}}
 @media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}.cabeza a.destino,.cabeza button,.a-tarjetas{transition:background .18s ease,color .18s ease}}${ICON_CSS}
 .colas a,.caja>h2>a:only-child,main>p>a:only-child,a.k-action{display:inline-flex;align-items:center;min-height:var(--ctl)}
 a.k-action{max-width:100%}
-/* V4: la versión instalada, en la cabeza, en tinta suave (como los destinos que no están en curso).
-   La fecha sólo cabe junto a los cinco destinos (medido con cinco, antes de FIC-48; sin volver a medir con cuatro) desde 1150 px (medido: debajo se encima con «Tu registro»);
-   más angosto queda el número, y la fecha se lee en «Novedades». De 761 a 949 px los cinco destinos ya no
-   caben ni sin el chip (recibo 0395): ahí se oculta para no empeorar la barra. En el teléfono vuelve, con
-   44 px de aire entre la marca y la versión: un ⊘ suelta su palabra y un número largo se corta (…). */
+/* V4: the installed version, in the bar, in soft ink (as the destinations not in use). Its date shows from 1150 px;
+   narrower the number stays, and the date is read in «Novedades». From 761 to 949 px a browser's bar hides the chip,
+   since the sections no longer fit beside it (receipt 0395); the Mac window keeps it there, with the sections on a line
+   of their own (below). On the phone it comes back, with 44 px between the brand and the version: a ⊘ drops its word
+   and a long number is cut short (…). */
 .cabeza a.version{display:inline-flex;align-items:center;min-height:var(--ctl);min-width:var(--ctl);font-size:var(--t-xs);padding:0 var(--sp-2);color:var(--suave);font-weight:600;text-decoration:none;white-space:nowrap}
 .cabeza a.version>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .cabeza a.version:hover{color:var(--tinta)}
@@ -141,13 +143,27 @@ html[data-ventana] .cabeza a.actualizar{display:inline-flex}
 @media (max-width:1000px){.cabeza a.version{padding:0 var(--sp-1)}}
 @media (min-width:761px) and (max-width:949px){.cabeza a.version{display:none}}
 @media (max-width:760px){.cabeza .v-ancho{display:none}}
-/* With the control, the row of four destinations no longer fits from 761 to 1000 px: their icons go (the names stay) before
-   the action is hidden or the navigation overlaps. From 480 px down the first row takes two lines of 44 px: «finco», the
-   version and «apagar la app» on the first, the control alone on the second. A grid places them, not a wrapping row: a
-   wrapping row breaks where the words' widths say (one, two or three lines, 24 or 44 px tall), and --alto-cabeza can only
-   add up heights it knows. When the first line runs short the version gives way («…»), as on the phone. The control's
-   left edge lines up with «finco». */
-@media (min-width:761px) and (max-width:1000px){html[data-ventana] .cabeza a.destino svg{display:none}}
+/* The window's row holds «finco», the version, the update control, five sections, «Ocultar montos» and «apagar la app».
+   In Helvetica's widths (measured with Arial's metrics, which match them) it takes about 1200 px with the sections'
+   icons and the version's date, 1070 px without the date, 950 px without the icons as well; the wide fallback font
+   takes about 11% more. So below 1150 px the icons go (the names stay), and from 761 to 1000 px the sections take a
+   line of their own under the rest, where all five fit whole down to 761 px even in the fallback font, and the version
+   comes back beside «finco» (hidden there in a browser's bar). The bar then stands two lines of 44 px and --alto-cabeza
+   adds them up; the first line never breaks, since the version and the control count 44 px each in its line breaks (see
+   above). A bar with no sections (a shared book's) keeps one row. */
+@media (min-width:761px) and (max-width:1149px){html[data-ventana] .cabeza a.destino svg{display:none}}
+@media (min-width:761px) and (max-width:1000px){
+html[data-ventana] .cabeza:has(a.destino){flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}
+html[data-ventana] .cabeza nav:has(a.destino){order:4;flex-basis:100%}
+html[data-ventana] .cabeza a.destino{padding:0 var(--sp-3);font-size:var(--t-sm)}
+html[data-ventana] .cabeza a.version{display:inline-flex}
+:root[data-ventana]:has(.cabeza a.destino){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 1px + env(safe-area-inset-top))}
+:root[data-ventana]:has(.cabeza a.destino):has(.cabeza .cara){--alto-cabeza:calc(3*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
+}
+/* From 480 px down the first row takes two lines of 44 px: «finco», the version and «apagar la app» on the first, the
+   control alone on the second. A grid places them, not a wrapping row: a wrapping row breaks where the words' widths say
+   (one, two or three lines, 24 or 44 px tall), and --alto-cabeza can only add up heights it knows. When the first line
+   runs short the version gives way («…»), as on the phone. The control's left edge lines up with «finco». */
 @media (max-width:480px){
 html[data-ventana] .cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}
 html[data-ventana] .cabeza:has(>a.actualizar){display:grid;grid-template-columns:auto minmax(var(--ctl),max-content) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
@@ -159,7 +175,8 @@ html[data-ventana] .cabeza .cara{grid-column:1/-1}
 /* From 481 to 760 px the identity row makes the bar a wrapping row, where a long version such as «⊘ editado sin versión»
    beside the control and «apagar la app» would break the first row onto a line --alto-cabeza does not count (up to about
    520 px in Helvetica's widths, 575 px in the wide fallback font). A grid keeps the first row on one line: the version
-   and the control give way («…»), neither below a control's 44 px. Above 760 px the row fits (measured to 1300 px). */
+   and the control give way («…»), neither below a control's 44 px. Above 760 px the first row fits: up to 1000 px the
+   sections leave it for a line of their own (above). */
 @media (min-width:481px) and (max-width:760px){
 html[data-ventana] .cabeza:has(>a.actualizar):has(.cara){display:grid;grid-template-columns:auto repeat(2,minmax(var(--ctl),max-content)) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
 html[data-ventana] .cabeza .cara{grid-column:1/-1}
