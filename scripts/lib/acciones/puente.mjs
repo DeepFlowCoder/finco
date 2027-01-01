@@ -12,7 +12,7 @@ import { indexar as indexarEtiquetas } from "../etiquetas.mjs";
 import { nombreDeCategoria } from "../nombres-del-hogar.mjs";
 import { cuentaDelPuente, leerVistaDelPuente, preguntarAlOtroHogar } from "../puente-cliente.mjs";
 import { leerPuente, conLibroPropio, reservarGasto, guardarRespuestaDeGasto, reservarPago, guardarPagoConfirmado, guardarNoEsPago } from "../puente-disco.mjs";
-import { destinoDe, pendientesDelPuente } from "../puente-modelo.mjs";
+import { desdeEsSuPago, destinoDe, pendientesDelPuente } from "../puente-modelo.mjs";
 import { MAX_CATEGORIA, MAX_CONCEPTO } from "../puente-contrato.mjs";
 import { componer } from "./comun.mjs";
 
@@ -23,25 +23,29 @@ function registroPropio(rutaDb) {
   try { return leerPuente(db); } finally { db.close(); }
 }
 
-/** Without a labelled charge, an incoming transfer that names someone, or a row already sent, the other side is not asked. */
-const hayQueVer = (filas, etiquetas, puente) => puente.gastos.size > 0
-  || filas.some((f) => (f.monto_centavos > 0 && f.remitente) || (f.monto_centavos < 0 && destinoDe(etiquetas.get(f.linea_hash))));
+/**
+ * Without a labelled charge, an incoming transfer of the last 60 days that names someone, or a row already sent, the other
+ * side is not asked.
+ */
+const hayQueVer = (filas, etiquetas, puente, desde) => puente.gastos.size > 0 || [...puente.pagos.values()].some((p) => p.estado === "enviando")
+  || filas.some((f) => (f.monto_centavos > 0 && f.remitente && f.fecha >= desde) || (f.monto_centavos < 0 && destinoDe(etiquetas.get(f.linea_hash))));
 
 /**
  * What the bridge holds for the cards now. Null, decided without starting anything, when there is nothing to show or no
  * bridge on this Mac; otherwise a promise of the book's reading (`leida`, possibly a refusal), this side's record and what
  * waits (puente-modelo.mjs `pendientesDelPuente`), or of null when the other side says it is no shared book.
- * `o` = {rutaDb, hogarDir, insumos} plus the options of puente-cliente.mjs (a test's list and spawn).
+ * `o` = {rutaDb, hogarDir, insumos, hoy} plus the options of puente-cliente.mjs (a test's list and spawn); `hoy` is the
+ * local calendar's today.
  */
-export function ver({ rutaDb, hogarDir, insumos, ...opciones }) {
+export function ver({ rutaDb, hogarDir, insumos, hoy, ...opciones }) {
   if (!cuentaDelPuente({ hogarDir, ...opciones })) return null;
   const filas = insumos.ledger?.base ?? [];
   const etiquetas = indexarEtiquetas(insumos.etiquetas);
   const puente = registroPropio(rutaDb);
-  if (!hayQueVer(filas, etiquetas, puente)) return null;
+  if (!hayQueVer(filas, etiquetas, puente, desdeEsSuPago(hoy))) return null;
   return leerVistaDelPuente({ hogarDir, ...opciones }).then((leida) => {
     if (!leida) return null;
-    const pendientes = pendientesDelPuente({ filas, etiquetas, puente, vista: leida.ok ? leida.vista : null });
+    const pendientes = pendientesDelPuente({ filas, etiquetas, puente, vista: leida.ok ? leida.vista : null, hoy });
     // The concept starts with the category's name, never with the bank's text.
     const categoria = pendientes.mandar.length ? new Map(componer(insumos).filas.map((f) => [f.linea_hash, f.categoria])) : new Map();
     for (const m of pendientes.mandar) m.categoria = nombreDeCategoria(categoria.get(m.fila.linea_hash)).slice(0, MAX_CATEGORIA);

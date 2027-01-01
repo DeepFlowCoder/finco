@@ -12,7 +12,7 @@ function tocar(acto, toque) {
   return async (insumos, { cuerpo = {}, ctx, hoy }) => {
     if (personaDePeticion(ctx) !== "titular") return dibujarTarjetas(ctx, hoy, { insumos, acuse: acuseDelPuente(toque, { ok: false, motivo: "solo-quien-administra" }) }, 403);
     const ahora = (ctx.ahora instanceof Date ? ctx.ahora : new Date()).toISOString();
-    const r = await acto({ ...opcionesDelPuente(ctx, insumos), ahora }, cuerpo);
+    const r = await acto({ ...opcionesDelPuente(ctx, insumos, hoy), ahora }, cuerpo);
     return dibujarTarjetas(ctx, hoy, { insumos, acuse: acuseDelPuente(toque, r) }, r.ok ? 200 : 409);
   };
 }

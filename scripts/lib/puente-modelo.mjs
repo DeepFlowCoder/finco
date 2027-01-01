@@ -43,6 +43,15 @@ export function storeConPagosDelPuente(store, puente) {
   return s;
 }
 
+/**
+ * «¿Es su pago?» asks only about transfers of the last 60 days, the captain's choice: an older one is never asked, so a first
+ * use does not fill «Te esperan» with old transfers, and a «Sí» can never confirm an old one in the parents' book.
+ */
+const DIAS_DE_ES_SU_PAGO = 60;
+
+/** The oldest date «¿Es su pago?» still asks about; `hoy` is the local calendar's today (YYYY-MM-DD). */
+export const desdeEsSuPago = (hoy) => new Date(Date.parse(`${hoy}T00:00:00Z`) - DIAS_DE_ES_SU_PAGO * 86400000).toISOString().slice(0, 10);
+
 const plegar = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const palabras = (s) => plegar(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
@@ -69,20 +78,24 @@ function pagoDeLaTransferencia(fila, persona, vista) {
 
 /**
  * What waits for the administrator's tap. `filas` are this ledger's bank rows (`linea_hash`, `fecha`, `monto_centavos`,
- * `remitente`), `etiquetas` the labels by `linea_hash`, `puente` this side's record and `vista` the book's answer or null.
+ * `remitente`), `etiquetas` the labels by `linea_hash`, `puente` this side's record, `vista` the book's answer or null and
+ * `hoy` the local calendar's today.
  * - `mandar`: a labelled charge not sent yet, or whose send was cut short (`cortado`, sent again with the same number).
- * - `pagos`: an incoming transfer whose sender is one person of the book, not answered yet (needs the book's answer).
+ * - `pagos`: an incoming transfer of the last 60 days whose sender is one person of the book, not answered yet, or whose
+ *   «Sí» was cut short (needs the book's answer).
  * - `cambios`: a sent expense whose state or share in the book is no longer the one counted here.
  */
-export function pendientesDelPuente({ filas, etiquetas, puente, vista }) {
+export function pendientesDelPuente({ filas, etiquetas, puente, vista, hoy }) {
   const mandar = [], pagos = [], cambios = [];
+  const desde = desdeEsSuPago(hoy);
   for (const f of filas) {
     if (typeof f.linea_hash !== "string" || !Number.isInteger(f.monto_centavos)) continue;
     const destino = destinoDe(etiquetas.get(f.linea_hash));
     const enviado = puente.gastos.get(f.linea_hash);
     if (destino && f.monto_centavos < 0 && (!enviado || enviado.estado === "enviando")) mandar.push({ fila: f, destino, cortado: Boolean(enviado) });
     const respondido = puente.pagos.get(f.linea_hash);
-    if (vista && f.monto_centavos > 0 && f.remitente && (!respondido || respondido.estado === "enviando")) {
+    // A «Sí» already on its way keeps its card past the window, so a cut-short tap can still be finished.
+    if (vista && f.monto_centavos > 0 && f.remitente && (respondido ? respondido.estado === "enviando" : f.fecha >= desde)) {
       const persona = quienTransfiere(f.remitente, vista.personas);
       if (persona) pagos.push({ fila: f, persona, ...pagoDeLaTransferencia(f, persona, vista), cortado: Boolean(respondido) });
     }

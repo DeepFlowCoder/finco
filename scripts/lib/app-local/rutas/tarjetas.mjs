@@ -47,7 +47,7 @@ const entero = (v) => (typeof v === "string" && /^\d{1,4}$/.test(v) ? Number(v) 
  * installation's command runs without holding the door, and every other page stays as immediate as before.
  */
 export function dibujarTarjetas(ctx, hoy, opciones = {}, codigo = 200) {
-  const puente = tarjetasDelPuente(ctx, opciones.insumos);
+  const puente = tarjetasDelPuente(ctx, opciones.insumos, hoy);
   return typeof puente.then === "function" ? puente.then((p) => armarTarjetas(ctx, hoy, opciones, codigo, p)) : armarTarjetas(ctx, hoy, opciones, codigo, puente);
 }
 

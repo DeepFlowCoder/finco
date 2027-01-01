@@ -1041,3 +1041,15 @@ Rejected: refusing only new ids while still reading a list that holds one (two r
 Rejected: opening the other household's ledger directly (it would pass around its judge, its lock and its closed volume); a socket or shared folder between the two installations (a door that stays open between taps); storing the way back (it would go stale and keep siblings' names in the own household).
 
 **GO:** the captain approved the field list and the program's contract on card diseno-puente-finanzas before code.
+
+## FC-Entry 154 — the bridge to your finances: «¿Es su pago?» asks only about transfers of the last 60 days
+
+**Amends:** FC-Entry 153, its «¿Es su pago?» bullet. Where they differ, this entry rules.
+
+- «¿Es su pago?» appears only on an incoming transfer dated within the last 60 days of the local calendar's today: on the day a transfer is 61 days old its card goes, and a «Sí» or «No es su pago» tapped after that is refused with nothing sent. A «Sí» already on its way keeps its card until it is finished, so a cut-short tap never stays half done. The own household does not ask the other installation for a transfer older than that.
+- Why: without a limit, the bridge's first use would ask about every old transfer a sibling ever sent, and a «Sí» to one of them would note a confirmed payment in the parents' book.
+- The window is the own household's alone: the program's contract, its fields and the shared book are unchanged.
+
+Rejected: no limit (the risk of confirming an old payment left to whoever taps); asking only since the shared book started (the approved contract would have to carry the book's start date, a new field that goes back to approval).
+
+**GO:** the captain chose «Solo las transferencias de los últimos 60 días» on the review of the bridge, before the merge.

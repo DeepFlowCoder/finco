@@ -12,6 +12,8 @@
 //     is closed, and that closed household's refusal in words with nothing written on either side;
 //   · «Tu parte cambió»: a sent expense the book put in doubt counts whole again only after «Actualizar»;
 //   · the phone's «Pagos y deuda» reads the book only when the door's one account is the administrator's;
+//   · «¿Es su pago?» on a transfer older than 60 days (the captain's choice): no card, and its tap sends nothing; a «Sí» cut
+//     short before then keeps its card, even with nothing else for the bridge, and the same tap finishes it once;
 //   · an administrator whose account is not the book's: the refusal in words, no sibling's name or position;
 //   · only the administrator: the partner's page never runs the other installation and the taps refuse them;
 //   · the child gets four variables and answers only to a pipe.
@@ -71,8 +73,8 @@ async function dosHogares() {
     store: join(h.propio, "data", "reclasificaciones.json"), etiquetas: join(h.propio, "data", "etiquetas.json"),
     sesion: join(h.propio, "data", "sesion.json"), taxonomia: join(h.propio, "taxonomy.json"),
   };
-  const app = (quien = "titular:mac") => async (metodo, ruta, cuerpo = {}, consulta = {}) =>
-    manejar({ metodo, ruta, cuerpo, consulta, ctx: { rutas, raiz: h.propio, bitacora: join(base, "asesor"), hoy: HOY, quien, apagar() {}, puente } });
+  const contexto = (quien = "titular:mac") => ({ rutas, raiz: h.propio, bitacora: join(base, "asesor"), hoy: HOY, quien, apagar() {}, puente });
+  const app = (quien = "titular:mac") => async (metodo, ruta, cuerpo = {}, consulta = {}) => manejar({ metodo, ruta, cuerpo, consulta, ctx: contexto(quien) });
   const libro = async (actor = { persona: "titular", via: "mac" }) => {
     const D = await import(pathToFileURL(join(h.padres, "scripts", "lib", "libro-disco.mjs")).href);
     return D.leerLibro(D.contextoDelHogar(h.padres), actor);
@@ -96,7 +98,7 @@ async function dosHogares() {
     try { id = db.prepare("SELECT id FROM transaccion WHERE linea_hash = ?").get(hash).id; } finally { db.close(); }
     return leerModeloAsesor({ dbPath: rutas.db, hoy: HOY }).filas.find((f) => f.id === id);
   };
-  return { ...h, base, rutas, app, libro, enElLibro, registro, fila, delCfo, llamadas, respuestaPerdida, puente };
+  return { ...h, base, rutas, contexto, app, libro, enElLibro, registro, fila, delCfo, llamadas, respuestaPerdida, puente };
 }
 
 const tarjetasDe = (html) => [...html.matchAll(/<article class="tj-tarjeta" data-tarjeta="([^"]*)"[\s\S]*?<\/article>/g)].map((m) => ({ id: desescapar(m[1]), html: m[0] }));
@@ -279,6 +281,37 @@ test("the phone's «Pagos y deuda» reads the parents' book only when the door's
   assert.equal(otra.codigo, 200, otra.motivo);
   assert.equal(/Beto|Carla|libro de tus padres/.test(pesosDe(otra.cuerpo)), false, "no sibling's name or position");
   assert.equal(h.llamadas.length, antes + 1, "a door for another account never runs the other installation");
+});
+
+test("«¿Es su pago?» on a transfer older than 60 days: no card, and a «Sí» sends nothing", async () => {
+  const h = await dosHogares();
+  // The transfer is dated 2026-09-25; on 2026-11-25 it is 61 days old (puente-modelo.test.mjs owns the boundary).
+  const pagina = await manejar({ metodo: "GET", ruta: RUTAS.tarjetas, cuerpo: {}, consulta: lista, ctx: { ...h.contexto(), hoy: "2026-11-25" } });
+  assert.equal(puenteDe(pagina.cuerpo).some((t) => t.id === `puente|pago|${h.hashes.transferencia}`), false);
+  const tarde = await manejar({ metodo: "POST", ruta: RUTAS.puentePagoGuardar, cuerpo: { linea_hash: h.hashes.transferencia }, consulta: {}, ctx: { ...h.contexto(), hoy: "2026-11-25" } });
+  assert.equal(tarde.codigo, 409);
+  assert.equal(h.llamadas.some((x) => x.acto === "pago"), false, "a «Sí» on an older transfer sends nothing");
+});
+
+test("a «Sí» cut short before the 60 days keeps its card after them, and the same tap finishes it once", async () => {
+  const h = await dosHogares();
+  h.respuestaPerdida.add("pago");
+  const cortado = await h.app()("POST", RUTAS.puentePagoGuardar, { linea_hash: h.hashes.transferencia });
+  assert.equal(cortado.codigo, 409);
+  assert.equal(h.registro().pagos.get(h.hashes.transferencia).estado, "enviando");
+  // No labelled charge and nothing sent: only the «Sí» on its way makes the bridge read the parents' book.
+  writeFileSync(h.rutas.etiquetas, JSON.stringify({ version: 1, marcas: [] }) + "\n");
+  const tarde = { ...h.contexto(), hoy: "2026-11-25" };
+  const pagina = await manejar({ metodo: "GET", ruta: RUTAS.tarjetas, cuerpo: {}, consulta: lista, ctx: tarde });
+  const card = puenteDe(pagina.cuerpo).find((t) => t.id === `puente|pago|${h.hashes.transferencia}`);
+  assert.ok(card, "the card of a «Sí» on its way stays past the 60 days");
+  assert.match(card.html, /Un toque anterior no recibió respuesta/);
+  const r = await manejar({ metodo: "POST", ruta: RUTAS.puentePagoGuardar, cuerpo: { linea_hash: h.hashes.transferencia }, consulta: {}, ctx: tarde });
+  assert.equal(r.codigo, 200, r.cuerpo.slice(0, 400));
+  const envios = h.llamadas.filter((x) => x.acto === "pago").map((x) => JSON.parse(x.input).envio);
+  assert.deepEqual([envios.length, envios[0] === envios[1]], [2, true], "the same one-use number both times");
+  assert.deepEqual((await h.libro()).pagos.map((p) => [p.de_id, p.centavos, p.estado]), [[h.ids.Beto, 60000, "confirmado"]], "one payment there, not two");
+  assert.equal(h.registro().pagos.get(h.hashes.transferencia).estado, "confirmado");
 });
 
 test("an administrator whose account is not the parents' book's: each card says why in words, and no sibling's name or position arrives", async () => {

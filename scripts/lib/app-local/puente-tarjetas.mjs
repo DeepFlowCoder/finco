@@ -13,9 +13,9 @@ const JUEZ = "Puente al hogar de tus padres";
 const monto = (c) => pesos(c, { formato: "pago" });
 const CORTADO = "Un toque anterior no recibió respuesta: tocar de nuevo no lo anota dos veces.";
 
-/** What the bridge acts and cards receive besides the household: the test's list and spawn ride in `ctx.puente`. */
-export const opcionesDelPuente = (ctx, insumos) => ({
-  rutaDb: ctx.rutas.db, hogarDir: ctx.hogarDir || ctx.raiz ? dirDelHogar({ raiz: ctx.raiz, hogarDir: ctx.hogarDir }) : null, insumos, ...ctx.puente,
+/** What the bridge acts and cards receive besides the household and today: the test's list and spawn ride in `ctx.puente`. */
+export const opcionesDelPuente = (ctx, insumos, hoy) => ({
+  rutaDb: ctx.rutas.db, hogarDir: ctx.hogarDir || ctx.raiz ? dirDelHogar({ raiz: ctx.raiz, hogarDir: ctx.hogarDir }) : null, insumos, hoy, ...ctx.puente,
 });
 
 const cabeza = (id, fila) => ({ id, fuente: "puente", etiqueta: "Te espera", juez: JUEZ, soloAdmin: true, ...(fila?.fecha ? { fecha: fila.fecha } : {}) });
@@ -85,8 +85,8 @@ function tarjetasDe(e, filas) {
  * The bridge's cards for whoever asks: `[]` at once for anyone but the administrator, or when this Mac holds no bridge or
  * nothing waits; otherwise a promise, because reading the book runs the other installation's command.
  */
-export function tarjetasDelPuente(ctx, insumos) {
+export function tarjetasDelPuente(ctx, insumos, hoy) {
   if (!insumos || personaDePeticion(ctx) !== "titular") return [];
-  const e = verPuente(opcionesDelPuente(ctx, insumos));
+  const e = verPuente(opcionesDelPuente(ctx, insumos, hoy));
   return e ? e.then((x) => tarjetasDe(x, insumos.ledger?.base ?? [])) : [];
 }
