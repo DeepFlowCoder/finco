@@ -3,7 +3,8 @@
 // with a closed list that only shrinks": one h1 per page, one filled button, a marked destination,
 // no raw date, snake_case id or internal reference in the visible text, chart text in the type scale.
 // The full export (about 250 pages) is judged by tests/herramientas/arnes-visual.mjs and, in the slow tanda,
-// by lenguaje-claro.test.mjs; this file runs the three first-run and household pages the fast gate can afford.
+// by lenguaje-claro.test.mjs; this file runs the first-run pages, the household board and its phone entry «Tus tarjetas»
+// with «Tus hogares», which the fast gate can afford.
 //
 // Fixture: a synthetic household, the same fixtures the exporters use (tests/fixtures/tablero-hogar).
 
@@ -35,10 +36,13 @@ async function syntheticPages() {
         rutas: { db, local: join(dir, `${variante}-local.json`), store: join(dir, `${variante}-recl.json`), sesion: join(dir, `${variante}-ses.json`), taxonomia: join(RAIZ, "taxonomy.json"), aplicado: join(dir, `${variante}-aplicado.json`), etiquetas: join(dir, `${variante}-etiquetas.json`) },
         raiz: dir, bitacora: join(dir, `${variante}-asesor`), hoy: HOY, apagar() {},
       };
-      return rutas.map(([nombre, ruta]) => [nombre, manejar({ metodo: "GET", ruta, consulta: {}, ctx }).cuerpo]);
+      return rutas.map(([nombre, direccion]) => {
+        const [ruta, q = ""] = direccion.split("?");
+        return [nombre, manejar({ metodo: "GET", ruta, consulta: Object.fromEntries(new URLSearchParams(q)), ctx }).cuerpo];
+      });
     };
     const vacio = await de("vacio", [["primer-uso-registro.html", RUTAS.registro], ["app-vacio.html", RUTAS.tablero]]);
-    const completo = await de("completo", [["app-completo.html", RUTAS.tablero]]);
+    const completo = await de("completo", [["app-completo.html", RUTAS.tablero], ["tarjetas.html", RUTAS.tarjetas], ["tarjetas-lista.html", `${RUTAS.tarjetas}?vista=lista`], ["hogares.html", RUTAS.hogares]]);
     return new Map([...vacio, ...completo]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -72,13 +76,44 @@ test("two filled buttons on one page break the main-action rule", () => {
   assert.ok(checkPage(html).some((h) => h.rule === "boton-lleno-unico"));
 });
 
-test("a button the page's CSS paints with the solid accent counts as filled, as «Enviar» was; a tint or a fill that depends on the page does not", () => {
+test("a button the page's CSS paints with the solid accent counts as filled, as «Enviar» was; a tint or a fill the rest of the page turns off does not", () => {
   const caja = (css) => `<style>${css}</style><main><h1>Tus tarjetas</h1><button class="k-boton is-filled" type="submit">Ya lo pagué</button><button class="tj-enviar" type="submit">Enviar</button></main>`;
   assert.equal(countFilledButtons(caja(".tj-enviar{height:48px;background:var(--t-acento);color:var(--t-sobre-acento)}")), 2);
   assert.equal(countFilledButtons(caja(".tj-campo,.tj-enviar{background:var(--t-acento)}")), 2);
   assert.ok(checkPage(caja(".tj-enviar{background:var(--t-acento)}")).some((h) => h.rule === "boton-lleno-unico"));
   assert.equal(countFilledButtons(caja(".tj-enviar{background:var(--t-acento-suave);color:var(--t-acento-texto)}")), 1);
   assert.equal(countFilledButtons(caja("main:not(:has(.is-filled)) .tj-enviar{background:var(--t-acento)}")), 1);
+});
+
+test("a button painted solid through a compound selector counts as the cascade paints it, as on «Tu registro», «Novedades», «Armar escenario» and «Antes de guardar»", () => {
+  const SOLIDO = "{background:var(--t-acento);color:var(--t-sobre-acento)}";
+  const pagina = (css, cuerpo) => `<style>${css}</style><main><h1>Página</h1>${cuerpo}</main>`;
+  const lleno = '<button class="k-boton is-filled" type="submit">Guardar</button>';
+  // registro.mjs: the guided step's link and button.
+  const pasos = `.pap-ir{background:var(--t-sup)}.pap-ir.primero${SOLIDO}.registro button.pap-primero${SOLIDO}`;
+  assert.equal(countFilledButtons(pagina(pasos, '<a class="pap-ir primero" href="/a">Ir</a><a class="pap-ir" href="/b">Otro</a>')), 1);
+  assert.equal(countFilledButtons(pagina(pasos, `<section class="registro"><form><button class="pap-primero" type="submit">Confirmar</button></form></section>${lleno}`)), 2);
+  assert.equal(countFilledButtons(pagina(pasos, '<button class="pap-primero" type="submit">Confirmar</button>')), 0, "outside .registro the rule paints nothing");
+  // novedades.mjs: «Instalar» among the version links.
+  assert.equal(countFilledButtons(pagina(`.nov-acciones a{background:var(--t-sup)}.nov-acciones a.nov-principal${SOLIDO}`, '<p class="nov-acciones"><a class="nov-principal" href="x">Instalar</a><a href="y">Buscar versión nueva</a></p>')), 1);
+  // escenario.mjs: every submit is solid until a later, more specific rule turns the others to the surface.
+  const escenario = `.esc-zona button[type=submit]${SOLIDO}.esc:has(.esc-usar) .esc-botones:not(.esc-usar) button[type=submit],.esc-guardar:has(form)+.esc button[type=submit]{background:var(--t-sup)}`;
+  const recalcular = '<div class="esc-botones"><button type="submit">Recalcular</button></div>';
+  const usar = '<div class="esc-botones esc-usar"><button type="submit">Usar este escenario</button></div>';
+  const guardar = '<section class="esc-guardar"><form><div class="esc-botones"><button type="submit">Guardar como mi plan</button></div></form></section>';
+  assert.equal(countFilledButtons(pagina(escenario, `<div class="esc-zona"><div class="esc">${recalcular}</div></div>`)), 1);
+  assert.equal(countFilledButtons(pagina(escenario, `<div class="esc-zona"><div class="esc"><form>${usar}</form>${recalcular}</div></div>`)), 1);
+  assert.equal(countFilledButtons(pagina(escenario, `<div class="esc-zona">${guardar}<div class="esc"><form>${usar}</form>${recalcular}</div></div>`)), 1);
+  assert.equal(countFilledButtons(pagina(escenario.replace(/\.esc-guardar[^{]*/, ".nadie"), `<div class="esc-zona">${guardar}<div class="esc"><form>${usar}</form>${recalcular}</div></div>`)), 2, "without the rule that turns it off, «Usar» stays solid beside «Guardar»");
+  // marco.mjs: the save inside a filled simulation panel, never its «No guardar» link button.
+  const efecto = `button{background:var(--t-sup)}.is-filled>form>button:not(.reg-enlace)${SOLIDO}`;
+  assert.equal(countFilledButtons(pagina(efecto, '<section class="is-filled"><form><button type="submit">Guardar</button></form><form><button class="reg-enlace" type="submit">No guardar</button></form></section>')), 1);
+  // A first step's preview is solid only while the page has no filled button; a fill only under the pointer is not at rest.
+  const vista = `main:not(:has(.is-filled)) button.k-boton.is-preview${SOLIDO}`;
+  const dosVistas = '<button class="k-boton is-preview" type="submit">Encender…</button><button class="k-boton is-preview" type="submit">Encender…</button>';
+  assert.equal(countFilledButtons(pagina(vista, dosVistas)), 2);
+  assert.equal(countFilledButtons(pagina(vista, `${dosVistas}${lleno}`)), 1);
+  assert.equal(countFilledButtons(pagina(`.k-boton:hover${SOLIDO}`, '<button class="k-boton" type="submit">Encender…</button>')), 0);
 });
 
 test("a top bar with no marked destination breaks the orientation rule; with one marked it passes", () => {

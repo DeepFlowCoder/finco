@@ -13,6 +13,7 @@
 
 import { juzgarPagina } from "../../scripts/lib/lenguaje-claro.mjs";
 import { SCALE } from "../../scripts/lib/pagina-local.mjs";
+import { readPage } from "./css-cascade.mjs";
 
 /** The type scale a chart label may use: the `SCALE` tokens and their px value (1rem = 16px). */
 export const SCALE_TOKENS = Object.freeze(Object.keys(SCALE).filter((k) => k.startsWith("t-")));
@@ -25,35 +26,23 @@ export function countH1(html) {
   return (html.match(/<h1[\s>]/g) ?? []).length;
 }
 
-const SOLID_ACCENT = /\bbackground(?:-color)?\s*:\s*var\(--t-acento\)\s*(?:;|$)/;
+// The solid accent, by its token or the older alias every shared sheet declares for it (`--acento:var(--t-acento)`).
+const SOLID_ACCENT = /^var\(--(?:t-)?acento\)$/;
 
 /**
- * The classes the page's own CSS paints with the solid accent in a rule of their own (`.tj-enviar{…background:var(--t-acento)}`),
- * as the message box's «Enviar» was. A compound or conditional selector (`main:not(:has(.is-filled)) button.k-boton.is-preview`)
- * is not one: that fill depends on the rest of the page.
+ * How many filled (solid accent) buttons a page has: one main action. A button or link counts when it is `k-boton is-filled`,
+ * or when the page's own CSS paints its background with the solid accent at rest, through whatever selector wins the
+ * cascade (`.registro button.pap-primero`, `.esc-zona button[type=submit]`, `main:not(:has(.is-filled)) …`).
  */
-function classesWithSolidFill(html) {
-  const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
-  const clases = new Set();
-  for (const [, selectores, bloque] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    if (!SOLID_ACCENT.test(bloque)) continue;
-    for (const s of selectores.split(",")) { const m = /^\s*\.([\w-]+)\s*$/.exec(s); if (m) clases.add(m[1]); }
-  }
-  return clases;
-}
-
-/** How many filled (solid accent) buttons a page has: one main action. `k-boton is-filled`, or a class painted like it. */
 export function countFilledButtons(html) {
-  const propias = classesWithSolidFill(html);
-  return [...html.matchAll(/<(?:button|a)\b[^>]*?\sclass="([^"]*)"/g)].filter((m) => {
-    const clases = m[1].split(/\s+/);
-    return (clases.includes("k-boton") && clases.includes("is-filled")) || clases.some((c) => propias.has(c));
-  }).length;
+  const page = readPage(html);
+  return page.elements.filter((el) => (el.tag === "button" || el.tag === "a")
+    && ((el.classes.has("k-boton") && el.classes.has("is-filled")) || SOLID_ACCENT.test(page.valueOf(el, ["background", "background-color"]) ?? ""))).length;
 }
 
 /**
- * The top bar marks one destination (`aria-current="page"`). The one exemption is a page that belongs to none, a
- * refusal page: it declares it with `data-sin-destino` on the bar, which is the only way out of the rule.
+ * The top bar marks one destination (`aria-current="page"`). The one exemption is a page that belongs to none (a refusal,
+ * «Tus tarjetas»): it declares it with `data-sin-destino` on the bar, which is the only way out of the rule.
  */
 export function barWithoutDestination(html) {
   const nav = /<div class="cabeza"[^>]*>[\s\S]*?<nav\b([^>]*)>([\s\S]*?)<\/nav>/.exec(html);

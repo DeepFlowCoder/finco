@@ -23,7 +23,7 @@ import { JS_TARJETAS_CLIENTE } from "./app-local/tarjetas-cliente.mjs";
 import { pesos } from "./pesos.mjs";
 import { desescapar } from "../../tests/herramientas/board-household.mjs";
 import { NOMBRE_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
-import { countFilledButtons } from "../../tests/herramientas/arnes-reglas.mjs";
+import { countFilledButtons, headingSkips } from "../../tests/herramientas/arnes-reglas.mjs";
 
 process.env.FC_CANDADOS_RAIZ = mkdtempSync(join(tmpdir(), "libro-telefono-candados-"));
 after(() => rmSync(process.env.FC_CANDADOS_RAIZ, { recursive: true, force: true }));
@@ -149,7 +149,7 @@ test("a shared book's phone opens on its cards: the template asks who paid, othe
   assert.match(posicion.html, /de \$4,200 en gastos · \$1,400 te tocan/);
 });
 
-test("each sheet of a shared book keeps one filled button, «Enviar» counted: in the list only the first card that asks for something fills it", async (t) => {
+test("each sheet of a shared book keeps one filled button, «Enviar» counted, and headings that never skip a level: in the list only the first card that asks for something fills it", async (t) => {
   const h = await casa(t);
   conAbuela(h);
   for (const p of LISTA) {
@@ -157,6 +157,7 @@ test("each sheet of a shared book keeps one filled button, «Enviar» counted: i
       const r = await h.pedir(p, "GET", d);
       assert.equal(r.codigo, 200);
       assert.ok(countFilledButtons(r.cuerpo) <= 1, `${p.nombre} ${d}: ${countFilledButtons(r.cuerpo)} filled buttons`);
+      assert.deepEqual(headingSkips(r.cuerpo), [], `${p.nombre} ${d}: a heading skips a level`);
     }
   }
   const cartas = tarjetasDe(await lista(h, BETO));
@@ -242,13 +243,13 @@ test("«Poner en duda» reaches whoever noted it as «Beto puso en duda …» wi
 test("«Saldos» says the total, each person's put, share and balance, the steps to be even with «Ya me pagó» for the receiver, and the month", async (t) => {
   const h = await casa(t);
   const deAna = (await h.pedir(ANA, "GET", RUTAS.libroSaldos)).cuerpo;
-  assert.match(deAna, /<h3>Entre los 3<\/h3><p class="tj-cifra">\$4,200<\/p>/);
+  assert.match(deAna, /<h2>Entre los 3<\/h2><p class="tj-cifra">\$4,200<\/p>/);
   assert.match(deAna, /<b>Ana \(tú\)<\/b><span>puso \$2,400 · le tocan \$1,400<br><b>te deben \$1,000<\/b>/);
   assert.match(deAna, /<b>Beto<\/b><span>puso \$1,200 · le tocan \$1,400<br><b>debe \$200<\/b>/);
   assert.match(deAna, /<b>Carla<\/b><span>puso \$600 · le tocan \$1,400<br><b>debe \$800<\/b>/);
   const pasos = [...deAna.matchAll(/<li><b>([^<]+) → ([^<]+)<\/b><span>([^<]+)<\/span>(<form[\s\S]*?<\/form>)?<\/li>/g)].map((m) => [m[1], m[2], m[3], Boolean(m[4])]);
   assert.deepEqual(pasos, [["Carla", "tú", "$800", true], ["Beto", "tú", "$200", true]]);
-  assert.match(deAna, /<h3>En octubre 2026<\/h3>/);
+  assert.match(deAna, /<h2>En octubre 2026<\/h2>/);
   assert.match(deAna, /<b>Gas · pagó Carla<\/b><span>\$600 · /);
   // Whoever is not the receiver gets the steps as lines.
   assert.doesNotMatch((await h.pedir(BETO, "GET", RUTAS.libroSaldos)).cuerpo, /Ya me pagó/);

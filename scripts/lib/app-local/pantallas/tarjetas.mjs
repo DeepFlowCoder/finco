@@ -208,7 +208,7 @@ export function paginaTarjetas(estado) {
       + `${antes ? `<div class="tj-baraja">${antes}</div>` : ""}${avance(t.avance)}<div class="tj-baraja">${visibles.map((x) => tarjeta(x, c)).join("")}</div>${paginador(c, t.abiertas.length)}${aLaVista(t)}${cfo}</section>`;
   }
   return pagina({
-    titulo: "Tus tarjetas", encabezado: "Tus tarjetas", aTarjetas: false, css: `${CSS_POR_DECIDIR}\n${CSS_TARJETAS}`, acuse: estado.acuse, huecos: estado.huecos,
+    titulo: "Tus tarjetas", encabezado: "Tus tarjetas", aTarjetas: false, sinDestino: true, css: `${CSS_POR_DECIDIR}\n${CSS_TARJETAS}`, acuse: estado.acuse, huecos: estado.huecos,
     cabecera: cabezaDePagina({ ceja: "", titulo: "Tus tarjetas", debajo: barra }), cuerpo: `${cuerpo}${caja(t.hogar, t.cfo, t.telefono && !t.cfo)}${SCRIPT_DE_TARJETAS}`,
   });
 }
@@ -219,7 +219,7 @@ export function paginaHogares(estado) {
     ? `<ul class="tj-personas">${h.personas.map((p) => `<li><b>${esc(p.nombre)}</b><span class="tj-rol" data-rol="${esc(p.rol)}">${esc(NOMBRES_DE_ROL[p.rol])}</span></li>`).join("")}</ul>`
     : `<p class="tj-vacio">${h.legible ? "Todavía no hay personas en este hogar: se agregan en «Aparatos», en la Mac." : "No se pudo leer la lista de personas de este hogar."}</p>`;
   return pagina({
-    titulo: "Tus hogares", encabezado: "Tus hogares", css: CSS_TARJETAS,
+    titulo: "Tus hogares", encabezado: "Tus hogares", sinDestino: true, css: CSS_TARJETAS,
     cuerpo: `<section class="tj tj-hogares"><article class="tj-tarjeta" data-hogar><div class="tj-cab"><span class="tj-estado">Hogar actual</span></div>`
       + `<h2 class="tj-titulo">${esc(h.nombre)}</h2>${lista}<p class="tj-detalle">Cada hogar tiene su propio libro y sus propias personas. Los papeles son tres: administra, anota y solo lee.</p></article></section>`,
   });

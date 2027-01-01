@@ -21,12 +21,12 @@ import { lineasDeCondiciones } from "./asesor/condiciones.mjs";
 import { leerConfirmacion } from "./asesor/condiciones-disco.mjs";
 import { esc } from "./pagina-local.mjs";
 import { claseDeRuta } from "./rutas-hogar.mjs";
-
 import { claveDeRecurso, retirarCandadoHuerfano, rutaDelCandado, tomarCandados } from "./candado-escritura.mjs";
 import { RUTA_REGISTRO, autorDeEscritura, conEscritura, recursosDeApp } from "./escritura-real.mjs";
 import { permiteClase } from "./personas-hogar.mjs";
 import { nodeOptionsConRelojFijo } from "../../tests/herramientas/reloj-fijo-opciones.mjs";
 import { redDeUtileria } from "../../tests/herramientas/red-de-utileria.mjs";
+import { countFilledButtons } from "../../tests/herramientas/arnes-reglas.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 after(removePrivateLog);
@@ -123,11 +123,12 @@ test("the contract lists the same agents, in the same order, as the action", () 
   assert.deepEqual([...AGENTES_DEL_HOGAR], [...IDS_DE_AGENTES]);
 });
 
-test("opening Tu registro shows the three agents off and reads launchd without turning anything on", async () => {
+test("opening Tu registro shows the three agents off, each «Encender…» bordered, and reads launchd without turning anything on", async () => {
   await withApp({}, async ({ e, request }) => {
     const r = await request("GET", RUTAS.registro);
     assert.equal(r.codigo, 200, JSON.stringify(r.errores));
     for (const id of ["avisos", "cfo", "junta"]) assert.match(rowOf(r.cuerpo, id), /Apagado/);
+    assert.ok(countFilledButtons(r.cuerpo) <= 1, `${countFilledButtons(r.cuerpo)} filled buttons: «Encender…» is the first of two steps`);
     assert.match(r.cuerpo, /Lo que corre solo/);
     const calls = e.log().trim().split("\n");
     // Three agents of this installation, plus only the other row's junta label that the panel «Lo que sale de esta Mac» reads.
