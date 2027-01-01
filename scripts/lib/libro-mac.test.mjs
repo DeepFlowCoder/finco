@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../../tests/herramientas/hogar-de-prueba.mjs";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import { desescapar } from "../../tests/herramientas/board-household.mjs";
 import { manejar, RUTAS_HTTP_APP } from "./app-local/app.mjs";
 import { RUTAS, RUTAS_RETIRADAS } from "./app-local/contrato.mjs";
 import { leerLibro } from "./libro-disco.mjs";
+import { leerPuntero } from "./hogar-unidad.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -73,21 +74,22 @@ test("in a shared book every finance page leads to the cards, every finance act 
   const mac = ventana(a.dir, a.ctx.rutaLibro);
   const huella = () => createHash("sha256").update(readFileSync(a.ctx.rutaLibro)).digest("hex");
   const antes = huella();
-  // The book's own routes, the household's own (people and phones, «Tus hogares», version notes, «Ocultar montos», the icons)
-  // and shutting the app down are not finance: everything else the app answers is.
+  // The book's own routes, the household's own (people and phones, «Tus hogares», version notes, «Ocultar montos», the icons,
+  // «Tus datos» on the page of «Tu registro») and shutting the app down are not finance: everything else the app answers is.
   const delLibroODelHogar = (ruta) => /^\/(libro|aparatos|atajo|hogares)(\/|$)/.test(ruta)
     || [RUTAS.tarjetas, RUTAS.tarjetasJs, RUTAS.novedades, RUTAS.montos, RUTAS.apagar, RUTAS.manifiesto, RUTAS.icono32, RUTAS.icono180, RUTAS.icono192, RUTAS.icono512].includes(ruta);
   const delCfo = [`GET ${RUTAS.cfo}`, `POST ${RUTAS.cfoModel}`, `POST ${RUTAS.semanaPreguntar}`, `POST ${RUTAS.tarjetasMensaje}`, `POST ${RUTAS.tarjetasPreparadoAbrir}`, `POST ${RUTAS.tarjetasPreparadoDescartar}`];
-  const deFinanzas = RUTAS_HTTP_APP.filter((k) => !delLibroODelHogar(k.split(" ")[1]));
+  const deFinanzas = RUTAS_HTTP_APP.filter((k) => !delLibroODelHogar(k.split(" ")[1]) && k !== `GET ${RUTAS.registro}`);
   assert.ok(deFinanzas.length > 100 && deFinanzas.includes(`GET ${RUTAS.tablero}`) && deFinanzas.includes(`POST ${RUTAS.estadosRecibirGuardar}`));
   for (const clave of deFinanzas) {
     const [metodo, ruta] = clave.split(" ");
     const r = await mac(metodo, ruta);
     if (metodo === "GET" && !delCfo.includes(clave)) {
       assert.equal(r.codigo, 303, clave);
-      // A retired address goes first to the page that replaced it, as anywhere; that page leads on to the cards.
-      const destino = Object.hasOwn(RUTAS_RETIRADAS, ruta) ? (await mac("GET", r.cabeceras.location)).cabeceras?.location : r.cabeceras.location;
-      assert.equal(destino, RUTAS.tarjetas, clave);
+      // A retired address goes first to the page that replaced it, as anywhere; that page leads on to the cards, or is «Tus datos».
+      const siguiente = Object.hasOwn(RUTAS_RETIRADAS, ruta) ? await mac("GET", r.cabeceras.location) : r;
+      if (r.cabeceras.location.split(/[?#]/)[0] === RUTAS.registro) assert.match(siguiente.cuerpo, /id="tus-datos"/, clave);
+      else assert.equal(siguiente.cabeceras?.location, RUTAS.tarjetas, clave);
       continue;
     }
     assert.equal(r.codigo, 404, clave);
@@ -95,7 +97,25 @@ test("in a shared book every finance page leads to the cards, every finance act 
     barraDelLibro(r.cuerpo, clave);
   }
   assert.equal(huella(), antes, "a finance act wrote to the book's ledger");
-  for (const ruta of [RUTAS.hogares, RUTAS.aparatos, "/no-hay-nada-aqui"]) barraDelLibro((await mac("GET", ruta)).cuerpo, ruta);
+  for (const ruta of [RUTAS.hogares, RUTAS.aparatos, RUTAS.registro, "/no-hay-nada-aqui"]) barraDelLibro((await mac("GET", ruta)).cuerpo, ruta);
+});
+
+test("a shared book's «Tu registro» in the Mac window is «Tus datos» alone: export, import, the earlier copy and the volume check, no accounts", async () => {
+  const a = casaConGasto({ unidad: true });
+  // An import leaves the earlier household beside the one in force; a copy of it stands in for one here.
+  cpSync(join(a.dir, "hogares", leerPuntero(a.dir)), join(a.dir, "hogares", "22222222-2222-4222-8222-222222222222"), { recursive: true });
+  const mac = ventana(a.dir, a.ctx.rutaLibro);
+  const r = await mac("GET", RUTAS.registro);
+  assert.equal(r.codigo, 200, r.cuerpo.slice(0, 300));
+  for (const enlace of ["finco-ventana:exportar", "finco-ventana:importar", "finco-ventana:borrarcopia", `${RUTAS.registro}?volumen=comprobar#tus-datos`]) {
+    assert.ok(r.cuerpo.includes(`href="${enlace}"`), `«Tus datos» offers ${enlace}`);
+  }
+  assert.doesNotMatch(r.cuerpo, /id="reg-editor"|data-mantenimiento|Paquete para tu contador/, "a book has no accounts to register and no statements for the accountant");
+  barraDelLibro(r.cuerpo, "Tu registro");
+  const volumen = await mac("GET", `${RUTAS.registro}?volumen=comprobar`);
+  assert.equal(volumen.codigo, 200);
+  assert.match(volumen.cuerpo, /data-volumen="[a-z-]+"/, "the volume check measures a book too");
+  assert.doesNotMatch((await ventana(a.dir, a.ctx.rutaLibro, "hermana")("GET", RUTAS.registro)).cuerpo, /data-borrar-copia/, "only who administers may delete the copy");
 });
 
 test("a household whose kind cannot be read refuses its finance pages instead of guessing, and keeps the household's own", async () => {

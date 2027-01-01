@@ -127,20 +127,33 @@ function verRegistro(_ins, { metodo, consulta, cuerpo, ctx, hoy }) {
     const estado = estadoDeRegistro(v, { tablero: filtroDelPaso(consulta), vuelta: (metodo === "POST" ? vueltaDe(cuerpo) : vueltaDe(consulta, { conPendiente: false })) ?? (propia ? { de: propia, pendiente: null } : null) });
     // Desde el tablero también llegan estados/documentos: una fuente ilegible no prueba su cierre.
     if (metodo === "POST" && estado.puesta.foco) estado.puesta.foco.decidible = estado.puesta.desconocidas.length === 0;
-    // «Tus datos» exists only in the Mac window: it handles its links, and a phone does not understand them.
-    // The volume check exists only here, on the local GET: on a phone or in a POST the query measures nothing and changes nothing.
-    const comprobando = ctx.via !== "hogar" && metodo === "GET" && consulta?.volumen === "comprobar";
-    // The button that deletes an earlier copy is drawn only for who administers (no choice made = the captain) and only when a copy exists.
-    const administra = administraEnLaMac(ctx.quien);
-    if (ctx.via !== "hogar") estado.datos = { importacion: leerImportacion(ctx.raiz), volumen: comprobando ? comprobarVolumen(ctx.raiz) : null, copias: administra ? copiasQueQuedan(ctx.raiz) : undefined };
-    // Whether the Mac encrypts its disk: read only when the window gave the dependency (`ctx.disco`), like launchd above.
-    if (ctx.via !== "hogar" && ctx.disco) estado.disco = leerDisco(ctx.disco);
+    conTusDatos(estado, { metodo, consulta, ctx });
     // Without accounts, cards or loans the welcome says «empty» only when the household really is.
     // The volume check only measures: it must not run `hogarConDatos`, which copies the ledger to a temporary folder to see whether it is empty.
-    if (sinNingunaCosa(estado)) { estado.enUso = comprobando || hogarConDatos(ctx.raiz); estado.inicio = leerInicio(ctx.rutas.db); }
+    if (sinNingunaCosa(estado)) { estado.enUso = comprobandoVolumen({ metodo, consulta, ctx }) || hogarConDatos(ctx.raiz); estado.inicio = leerInicio(ctx.rutas.db); }
     return estado;
   });
 }
+
+// The volume check exists only on the local GET: on a phone or in a POST the query measures nothing and changes nothing.
+const comprobandoVolumen = ({ metodo, consulta, ctx }) => ctx.via !== "hogar" && metodo === "GET" && consulta?.volumen === "comprobar";
+
+/** «Tus datos» and the disk line, which exist only in the Mac window: it handles their links, and a phone does not understand them. */
+function conTusDatos(estado, { metodo, consulta, ctx }) {
+  if (ctx.via === "hogar") return estado;
+  // The button that deletes an earlier copy is drawn only for who administers (no choice made = the captain) and only when a copy exists.
+  const administra = administraEnLaMac(ctx.quien);
+  estado.datos = { importacion: leerImportacion(ctx.raiz), volumen: comprobandoVolumen({ metodo, consulta, ctx }) ? comprobarVolumen(ctx.raiz) : null, copias: administra ? copiasQueQuedan(ctx.raiz) : undefined };
+  // Whether the Mac encrypts its disk: read only when the window gave the dependency (`ctx.disco`), like launchd above.
+  if (ctx.disco) estado.disco = leerDisco(ctx.disco);
+  return estado;
+}
+
+/**
+ * «Tu registro» of a shared book in the Mac window (`rutas/libro.mjs`): exporting, importing and deleting the earlier copy belong to
+ * the household, not to its finances, so they stay while the accounts, cards and loans a book does not have are left out.
+ */
+export const verTusDatos = ({ consulta, ctx }) => dibujar(conTusDatos(base("datos"), { metodo: "GET", consulta, ctx }));
 
 /**
  * EL FORMULARIO → EL PEDIDO del acto. Los datos van como `v.<bandera>`, su papel como

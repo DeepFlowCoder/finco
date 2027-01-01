@@ -19,7 +19,7 @@ import { paginaTablero } from "../pantallas/tablero.mjs";
 import { paginaTarjetas, paginaHogares } from "../pantallas/tarjetas.mjs";
 import { paginaLibro } from "../pantallas/libro.mjs";
 import { paginaPagos } from "../pantallas/pagos.mjs";
-import { paginaRegistro } from "../pantallas/registro.mjs";
+import { paginaRegistro, paginaDatos } from "../pantallas/registro.mjs";
 import { paginaIngreso } from "../pantallas/ingreso.mjs";
 import { paginaContador } from "../pantallas/contador.mjs";
 import { paginaFicha } from "../pantallas/ficha.mjs";
@@ -147,6 +147,7 @@ export function dibujar(estado, codigo = 200, personas = [], attribution = codig
               : estado.pagina === "hogares" ? paginaHogares(estado)
               : estado.pagina === "pagos" ? paginaPagos(estado)
               : estado.pagina === "registro" ? paginaRegistro(estado)
+              : estado.pagina === "datos" ? paginaDatos(estado)
               : estado.pagina === "ingreso" ? paginaIngreso(estado)
               : estado.pagina === "contador" ? paginaContador(estado)
               : estado.pagina === "ficha" ? paginaFicha(estado)
