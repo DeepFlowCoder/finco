@@ -82,9 +82,10 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 /* How tall the sticky bar stands, for whatever must stop below it (the row a link opens, such as /pagos#…). CSS cannot
    read an element's height, so this adds up the bar's own sizes: one row is its 56 px minimum; with the identity row
    (.cara) the bar wraps into the first row (--ctl), its gap (--sp-1), the identity row (--ctl) and two 1 px borders.
-   The sum holds because the identity row never wraps (see .cara below) and, in the Mac window up to 760 px, the first row
-   breaks only where the rules there say. The Mac window adds a line for the sections from 761 to 1000 px and one for the
-   version and its update control at 480 px and below, and sums again in those media queries, further down. */
+   The sum holds because the identity row never wraps (see .cara below) and, in the Mac window, what may give way in the
+   first row counts 44 px in its line breaks (see «Ocultar montos» below). The Mac window adds a line for the sections
+   from 761 to 1000 px and one for the version and its update control at 480 px and below, and sums again in those media
+   queries, further down. */
 :root{--alto-cabeza:calc(56px + env(safe-area-inset-top))}
 :root:has(.cabeza .cara){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
@@ -112,10 +113,9 @@ html[data-ventana] .cabeza>a.hogar-cabeza{flex:1000 1 0;max-width:max-content}
 .cabeza form{margin:0 0 0 auto}
 .cabeza button{width:auto;min-height:var(--ctl);padding:0 var(--sp-3);margin:0;font-size:var(--t-xs);font-weight:600;border:0;border-radius:var(--r-2);background:none;color:var(--suave);white-space:nowrap}
 .cabeza button:hover{background:var(--papel);color:var(--tinta)}
-/* «Ocultar montos» and «apagar la app» share one box, so the bar's end is one column of the window's grid below. Without the
-   control (a phone, a window with no place to keep the mode) the box draws nothing and «apagar la app» stands as before.
-   The box never narrows below its two buttons: a flex row or a grid column that squeezes it draws «apagar la app» over
-   what stands to its left. */
+/* «Ocultar montos» and «apagar la app» share one box at the bar's end. Without the control (a phone, a window with no
+   place to keep the mode) the box draws nothing and «apagar la app» stands as before. The box never narrows below its
+   two buttons: a flex row that squeezes it draws «apagar la app» over what stands to its left. */
 .cabeza .cabeza-fin{display:contents}
 .cabeza .cabeza-fin:has(>form.montos){display:flex;flex-shrink:0;align-items:center;margin-left:auto}
 .cabeza .cabeza-fin:has(>form.montos) form{margin:0}
@@ -130,7 +130,7 @@ html[data-ventana] .cabeza>a.hogar-cabeza{flex:1000 1 0;max-width:max-content}
    versión nueva» give way («…»), never below a control's 44 px, and the destinations keep their width: a navigation that
    shrinks draws its destinations over «apagar la app». The window holds to this with or without «Ocultar montos». The
    zero basis also keeps the two out of a wrapping row's line breaks: the line counts them at 44 px, so the window's
-   wrapping bar from 761 to 1000 px (below) never breaks its first row. */
+   wrapping bars (from 761 to 1000 px, below, and up to 760 px with the identity row) never break their first row. */
 .cabeza:has(form.montos) nav,html[data-ventana] .cabeza nav{flex:none}
 .cabeza:has(form.montos)>a.version,.cabeza:has(form.montos)>a.actualizar,html[data-ventana] .cabeza>a.version,html[data-ventana] .cabeza>a.actualizar{flex:1 1 0;max-width:max-content;min-width:var(--ctl)}
 @media (max-width:1000px){.cabeza a.destino{padding:0 var(--sp-2);font-size:var(--t-xs)}.cabeza .marca{margin-right:var(--sp-2)}}
@@ -189,16 +189,6 @@ html[data-ventana] .cabeza>a.version{order:3;flex:1 1 0;max-width:max-content}
 html[data-ventana] .cabeza>a.actualizar{order:3;flex:1000 1 0;max-width:max-content;min-width:var(--ctl);margin-left:var(--sp-2)}
 :root[data-ventana]:has(.cabeza>a.actualizar){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 1px + env(safe-area-inset-top))}
 :root[data-ventana]:has(.cabeza>a.actualizar):has(.cabeza .cara){--alto-cabeza:calc(3*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
-}
-/* From 481 to 760 px the identity row makes the bar a wrapping row, where a long version such as «⊘ editado sin versión»
-   beside the control and «apagar la app» would break the first row onto a line --alto-cabeza does not count (up to about
-   520 px in Helvetica's widths, 575 px in the wide fallback font). A grid keeps the first row on one line, a column each
-   for «finco», the household's name, the version, the control, the emptied sections and the bar's end: the name, the
-   version and the control give way («…»), none below a control's 44 px. Above 760 px the first row fits: up to 1000 px
-   the sections leave it for a line of their own (above). */
-@media (min-width:481px) and (max-width:760px){
-html[data-ventana] .cabeza:has(>a.actualizar):has(.cara){display:grid;grid-template-columns:auto repeat(3,minmax(var(--ctl),max-content)) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
-html[data-ventana] .cabeza .cara{grid-column:1/-1}
 }
 /* THE HOUSEHOLD'S FACE (P3, SPEC-app-local§hogar H13): «Estás como: <nombre> · Novedades · Salir». Only the --hogar
    mode puts it in (hogar-pantalla.mjs), and --app after «¿Quién eres?» («· Cambiar», receipt 0396). It takes its OWN

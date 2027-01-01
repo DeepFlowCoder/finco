@@ -64,7 +64,7 @@ test("with the household's name in the bar the sections drop their icons below 1
   });
 });
 
-test("in the window the name takes the room before the version and «Buscar versión nueva»: whole at 1100 px, with and without «Estás como», and at 600 px", async (t) => {
+test("in the window the name takes the room before the version and «Buscar versión nueva»: whole at 1100 and 600 px, with and without «Estás como»", async (t) => {
   await conHogar(async ({ dir, rutas, app }) => {
     // A list of its own: each test lists its own household folder on row 1.
     process.env.FC_LISTA_INSTALACIONES = join(MAC, "lista-prioridad", "instalaciones.json");
@@ -79,6 +79,7 @@ test("in the window the name takes the room before the version and «Buscar vers
       { view: "1100 px", html: inTheWindow(page), width: 1100, height: 120 },
       { view: "1100 px with «Estás como»", html: inTheWindow(face), width: 1100, height: 160 },
       { view: "600 px", html: inTheWindow(page), width: 600, height: 120 },
+      { view: "600 px with «Estás como»", html: inTheWindow(face), width: 600, height: 160 },
     ];
     const seen = await frameReports(t, dir, views, PROBE);
     if (!seen) return;

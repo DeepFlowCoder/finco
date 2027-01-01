@@ -159,6 +159,7 @@ test("the window's bar never overlaps or spills with the household's name, with 
       await assertTheBarFits(t, "the name with edited code", inTheWindow(withChip(page, EDITED)));
       await assertTheBarFits(t, "the name without «Ocultar montos»", inTheWindow(withChip(board(app, dir, rutas, { montos: false }), INSTALLED)));
       await assertTheBarFits(t, "the name and the captain", inTheWindow(caraEnLaMac(withChip(page, INSTALLED), CAPTAIN)));
+      await assertTheBarFits(t, "the name, edited code and the captain", inTheWindow(caraEnLaMac(withChip(page, EDITED), CAPTAIN)));
     } finally {
       delete process.env.FC_LISTA_INSTALACIONES;
       delete process.env.FC_CANDADOS_RAIZ;
