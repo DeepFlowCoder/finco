@@ -123,8 +123,9 @@ function avance(a) {
 const aLaVista = (t) => (t.carril === "ratos" && t.conteos.ratos > t.abiertas.length && t.abiertas.length
   ? `<p class="tj-pie tj-detalle" data-a-la-vista>Ves ${t.abiertas.length} a la vez; al resolverlas llegan las que siguen.</p>` : "");
 
-const BOTON_DE_DESHACER = (h) => (h.deshacer.categoria
-  ? `<form class="pd-acto" method="post" action="${RUTAS.decidirSimular}">${oculto("tipo", "quitar-categoria")}${oculto("linea_hash", h.deshacer.categoria)}${oculto("desde", "tarjetas")}<button class="k-action" type="submit">Deshacer</button></form>`
+const formaDeDeshacer = (campos) => `<form class="pd-acto" method="post" action="${RUTAS.decidirSimular}">${campos}${oculto("desde", "tarjetas")}<button class="k-action" type="submit">Deshacer</button></form>`;
+const BOTON_DE_DESHACER = (h) => (h.deshacer.categoria ? formaDeDeshacer(`${oculto("tipo", "quitar-categoria")}${oculto("linea_hash", h.deshacer.categoria)}`)
+  : h.deshacer.regla ? formaDeDeshacer(`${oculto("tipo", "quitar-grupo")}${oculto("grupo", h.deshacer.grupo)}${oculto("regla", h.deshacer.regla)}`)
   : accion({ tipo: "deshacer", texto: "Deshacer", marca: h.deshacer.marca }, { acciones: [] }, false));
 
 function hechas(lista) {

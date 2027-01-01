@@ -116,8 +116,10 @@ export function componerHechas({ asuntos, diario }) {
     return { id: a.id, titulo: `Pagaste ${a.pagado.etiqueta}`, detalle: a.nota, quien: quienDe(h), dia: h?.dia ?? null, orden: h?.en ?? "", deshacer: { marca: a.pagado.marca } };
   });
   const categorias = anotadas.filter((h) => h.tipo === "categoria").map((h) => ({ id: h.id, titulo: h.titulo, detalle: null, quien: h.quien, dia: h.dia, orden: h.en,
-    // Only a single row's answer is an override that can be taken off; a merchant's group wrote a rule, which has its own door.
-    deshacer: h.id.startsWith("categoria|") ? { categoria: h.id.slice("categoria|".length) } : null }));
+    // A single row's answer is an override that is taken off; a merchant's group wrote a rule, found by the fingerprint kept
+    // with its answer (an answer saved before the journal kept it has none, so it has no «Deshacer»).
+    deshacer: h.id.startsWith("categoria|") ? { categoria: h.id.slice("categoria|".length) }
+      : h.id.startsWith("grupo|") && h.regla ? { grupo: h.id.slice("grupo|".length), regla: h.regla } : null }));
   const porJuez = (asuntos ?? []).filter((a) => a.estado === "hecho" && !a.pagado).map((a) => ({ id: a.id, titulo: a.titulo, detalle: a.nota, quien: JUECES[a.juez], dia: a.fecha ?? null, orden: a.fecha ?? "", deshacer: null }));
   return [...pagos, ...categorias, ...porJuez].sort((a, b) => b.orden.localeCompare(a.orden)).map(({ orden, ...h }) => h);
 }

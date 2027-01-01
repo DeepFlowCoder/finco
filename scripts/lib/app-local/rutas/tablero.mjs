@@ -139,7 +139,7 @@ function guardarTarjeta(insumos, { cuerpo, ctx, hoy, releer }) {
   // Without the second «sí» the card stays half answered with the same token: what was seen is still what is there.
   if (!acuse.ok) return negar(acuse.motivo, acuse.motivo === "falta-segundo-si" ? { ...sim, token: cuerpo.token } : null);
   if (pedido.acto.retira) retirarResuelta(ctx, { tipo: "categoria", id: sim.id });
-  else anotarResuelta(ctx, { tipo: "categoria", id: sim.id, titulo: sim.hecha ?? sim.frase });
+  else anotarResuelta(ctx, { tipo: "categoria", id: sim.id, titulo: sim.hecha ?? sim.frase, ...pedido.acto.paraDeshacer?.(plan) });
   const despues = releer();
   if (!despues.ok) return rechazo("Se escribió, pero no se pudo releer", [hueco("insumos-invalidos", despues.motivo)], 500);
   return dibujarDesde(cuerpo, ctx, hoy, { acuse: pedido.acto.acuse ? `${pedido.acto.acuse} ${PARA_QUE_SURTA}` : `✓ Corrección guardada. ${PARA_QUE_SURTA}`, insumos: despues.insumos });

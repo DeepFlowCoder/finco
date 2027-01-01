@@ -87,6 +87,8 @@ export function validarFiltros(f, tax) {
 
 /**
  * VER la cola. `filtros` ya pasó `validarFiltros` (se le pasa su resultado en `juicio`).
+ * `filtros.lineas` (a Set of `linea_hash`) narrows the queue to those rows before its weight cut, so a card answers its own
+ * row wherever the queue's weight puts it.
  * @returns {{ok:true, modo:"revisar"|"marcar", cola, total, objetivo, destino, pesoTotal, cats, insumos, filas}}
  */
 export function ver(insumos, filtros, juicio = validarFiltros(filtros, insumos.tax)) {
@@ -99,7 +101,8 @@ export function ver(insumos, filtros, juicio = validarFiltros(filtros, insumos.t
     .map((f) => ({ ...f, actual: f.categoria, manual: Boolean(idx.get(f.linea_hash)) }))
     .filter((f) => filtros.lado == null || (filtros.lado === "cargo" ? f.monto_centavos < 0 : f.monto_centavos > 0))
     .filter((f) => filtros.convencion == null || (conv.get(f.institucion) ?? null) === filtros.convencion)
-    .filter((f) => filtros.mes == null || String(f.fecha).slice(0, 7) === filtros.mes);
+    .filter((f) => filtros.mes == null || String(f.fecha).slice(0, 7) === filtros.mes)
+    .filter((f) => filtros.lineas == null || filtros.lineas.has(f.linea_hash));
   const pesoTotal = filas.reduce((s, f) => s + Math.abs(f.monto_centavos), 0);
   // La MEMORIA de lo que el capitán ya confirmó (D1): entrena sobre la MISMA composición y jamás
   // escribe. Sólo las filas de REVISAR la consultan; MARCAR es un sí/no hacia UNA categoría.
