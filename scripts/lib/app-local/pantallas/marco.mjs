@@ -406,6 +406,10 @@ export function erroresDelJuez(errores) {
   return `<ul class="errores">${errores.map((x) => `<li title="${esc(x.cat)}">✗ ${esc(x.glosa)}</li>`).join("")}</ul>`;
 }
 
+/** «finco» at the start of the bar: it leads to the «portada», or to the cards of a household that has only its cards. */
+const marcaDeCabeza = (soloTarjetas, aPortada = "a la portada") => `<a class="marca" href="${soloTarjetas ? RUTAS.tarjetas : RUTAS.portada}" title="${esc(soloTarjetas ? "a tus tarjetas" : aPortada)}">finco</a>`;
+const seccionesDeCabeza = (nav, sinDestino) => `<nav aria-label="Secciones"${sinDestino ? " data-sin-destino" : ""}>\n${nav}\n</nav>`;
+
 /**
  * La página entera: la barra de navegación (la marca «finco», que es el enlace a la portada · los
  * destinos persistentes como píldoras con icono, con la sección en curso marcada · apagar), el
@@ -427,11 +431,9 @@ export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], 
     .map(([ruta, texto]) => `<a class="destino" href="${ruta}"${ruta === aqui ? ` aria-current="page"` : ""}>${ICONOS_DE_DESTINO[ruta]}<span>${esc(texto)}</span></a>`).join("\n");
   // Household identity is composed into the shared wrapper. The no-destination marker belongs to its navigation.
   const cabeza = sinCabeza ? "" : `<div class="cabeza">
-<a class="marca" href="${soloTarjetas ? RUTAS.tarjetas : RUTAS.portada}" title="${esc(soloTarjetas ? "a tus tarjetas" : aPortada)}">finco</a>
+${marcaDeCabeza(soloTarjetas, aPortada)}
 ${MARCA_DE_VERSION}
-<nav aria-label="Secciones"${sinDestino || soloTarjetas ? " data-sin-destino" : ""}>
-${nav}
-</nav>
+${seccionesDeCabeza(nav, sinDestino || soloTarjetas)}
 <div class="cabeza-fin">${MARCA_DE_MONTOS}${botonApagar()}</div>
 </div>`;
   const avisos = [
@@ -447,6 +449,17 @@ ${nav}
     antes: cabeza,
     cuerpo: `${avisos}\n${cuerpo}`,
   });
+}
+
+/**
+ * Any page, drawn by whichever route, with the bar `pagina({ soloTarjetas: true })` draws: no sections, and «finco» leads to
+ * the cards. A shared book's household wears it on every page, «Tus hogares» and «Aparatos» included (`rutas/libro.mjs`).
+ */
+export function conBarraDelLibro(html) {
+  if (typeof html !== "string") return html;
+  return html.replace(/<div class="cabeza">[\s\S]*?<div class="cabeza-fin">/, (barra) => barra
+    .replace(/<a class="marca" href="[^"]*" title="[^"]*">finco<\/a>/, marcaDeCabeza(true))
+    .replace(/<nav aria-label="Secciones"[^>]*>[\s\S]*?<\/nav>/, seccionesDeCabeza("", true)));
 }
 
 /**

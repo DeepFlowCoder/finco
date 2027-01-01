@@ -43,7 +43,8 @@ import { RUTEO_REGLAS } from "./rutas/reglas.mjs";
 import { RUTEO_APLICAR } from "./rutas/aplicar.mjs";
 import { RUTEO_TABLERO } from "./rutas/tablero.mjs";
 import { RUTEO_TARJETAS } from "./rutas/tarjetas.mjs";
-import { RUTEO_LIBRO, despacharLibro } from "./rutas/libro.mjs";
+import { RUTEO_LIBRO, despacharLibro, conBarraDelHogar } from "./rutas/libro.mjs";
+import { tipoDelHogar } from "../acciones/libro.mjs";
 import { RUTEO_PREPARADOS } from "./rutas/preparados.mjs";
 import { RUTEO_PAGOS } from "./rutas/pagos.mjs";
 import { RUTEO_REGISTRO } from "./rutas/registro.mjs";
@@ -158,11 +159,11 @@ export function manejar(entrante) {
 }
 
 function atender(entrante) {
-  // «Ocultar montos» is read ONCE per request, so the page and the bar's control agree.
-  const ctx = { ...entrante.ctx, ocultarMontos: montosOcultos(entrante.ctx) };
+  // «Ocultar montos» and the household's kind are read ONCE per request, so the page, the bar's control and its sections agree.
+  const ctx = { ...entrante.ctx, ocultarMontos: montosOcultos(entrante.ctx), tipoDeHogar: tipoDelHogar(entrante.ctx.raiz) };
   const peticion = { ...entrante, ctx };
   const r = ctx.ocultarMontos ? manejarConMontosOcultos(peticion) : manejarConCandado(peticion);
-  const final = (y) => conMontos(conVersion(y, ctx), peticion);
+  const final = (y) => conMontos(conVersion(conBarraDelHogar(y, ctx), ctx), peticion);
   // A page that needs launchd answers `{deferred}` from inside the write lock; it is awaited here, once the lock is released.
   const withVersion = (x) => (typeof x?.deferred === "function" ? x.deferred() : Promise.resolve(x)).then(final);
   if (typeof r?.then === "function" || typeof r?.deferred === "function") return typeof r.then === "function" ? r.then(withVersion) : withVersion(r);
@@ -267,8 +268,8 @@ function manejarSinCandado({ metodo, ruta, consulta = {}, cuerpo = {}, archivos 
   // UN «hoy» para toda la petición, el del calendario del capitán (recibo 0309): antes el tablero
   // usaba el de UTC y «ya lo pagué» el local, y de noche no coincidían.
   const hoy = ctx.hoy ?? hoyLocal();
-  // A household of kind «Libro compartido» answers its phone page, its sheets and its acts from its book, and has no CFO;
-  // every other household goes on below as before.
+  // A household of kind «Libro compartido» answers its cards, its sheets and its acts from its book, and has no CFO and no
+  // finance pages; every other household goes on below as before.
   const delLibro = despacharLibro({ metodo, ruta, consulta, cuerpo, archivos, ctx, hoy });
   if (delLibro) return delLibro;
   if (Object.hasOwn(CFO_ROUTES, `${metodo} ${ruta}`)) return f(null, { ctx, hoy, consulta, cuerpo });

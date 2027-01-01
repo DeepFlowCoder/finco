@@ -89,6 +89,7 @@ export const GLOSAS_DEL_DESPACHO = Object.freeze({
   // The shared book's page: a refusal of its judge or disk keeps its own words under «libro-rechazo» (`rutas/libro.mjs`).
   "libro-rechazo": "el libro compartido no aceptó el cambio; no se guardó nada",
   "libro-sin-cfo": "este hogar no usa CFO: su libro no sale de la Mac y no se envió nada a ningún modelo",
+  "libro-sin-finanzas": "este hogar es un libro compartido: no lleva estados de cuenta, cuentas, plan ni CFO, y no se cambió nada",
   "hogar-sin-libro": "este hogar no lleva un libro compartido",
   "tipo-de-hogar-ilegible": "no se pudo leer qué tipo de hogar es; no se cambió nada",
   "caja-ilegible": "no se pudo leer lo que mandaste; vuelve a escribirlo",
