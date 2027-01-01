@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { manejar } from "./app-local/app.mjs";
 import { RUTAS } from "./app-local/contrato.mjs";
-import { MARCA_DE_VERSION, conVersionEnCabeza, controlDeActualizar, versionDeCabeza, pagina } from "./app-local/pantallas/marco.mjs";
+import { MARCA_DE_VERSION, conHogarEnCabeza, conVersionEnCabeza, controlDeActualizar, versionDeCabeza, pagina } from "./app-local/pantallas/marco.mjs";
 import { sembrarHogar, HOY } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -60,7 +60,8 @@ test("versionDeCabeza: el número y desde cuándo, o POR QUÉ no se sabe; siempr
 });
 
 test("conVersionEnCabeza: la marca se vuelve el chip, o se quita sin rastro; sin marca, intacta", () => {
-  const html = pagina({ titulo: "t", encabezado: "Una pantalla", cuerpo: "<p>x</p>" });
+  // The bar also holds the household name's mark, which hogares-mac.test.mjs covers; a page with no household folder drops it.
+  const html = conHogarEnCabeza(pagina({ titulo: "t", encabezado: "Una pantalla", cuerpo: "<p>x</p>" }), null);
   assert.equal(html.split(MARCA_DE_VERSION).length, 2, "la barra lleva UNA marca");
   const sin = conVersionEnCabeza(html, null);
   assert.ok(!sin.includes(MARCA_DE_VERSION) && !sin.includes(`class="version"`));
