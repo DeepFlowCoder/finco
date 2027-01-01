@@ -357,8 +357,8 @@ final class JourneyTests: XCTestCase {
         let checked = try await control.get("/probe")
         XCTAssertEqual(checked["probes"] as? Int, probes + 1, "through one session check")
 
-        // A Keychain item that no longer opens, as a new Face ID enrolment may leave it, fails every read the same way,
-        // and iOS keeps the item when the app is deleted: the lock's way out is pairing again.
+        // A Keychain item that no longer opens, as a new Face ID enrolment may leave it, fails every read the same way
+        // and may outlive deleting the app: the lock's way out is pairing again, not reinstalling.
         app.terminate()
         app.launchArguments = launch + ["-FincoUITestKeychainReadRefused"]
         app.launch()

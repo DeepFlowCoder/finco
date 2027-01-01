@@ -319,9 +319,9 @@ final class AppModel {
     }
 
     /// «Emparejar este iPhone otra vez» on a lock that could not open the pairing. A Keychain item that no longer opens,
-    /// as a new Face ID enrolment may leave it, fails every try, and iOS keeps it when the app is deleted: without this
-    /// the app would stay on the lock. Forgetting asks no Face ID; the session at the Mac lives until «Aparatos» revokes
-    /// it or it expires unused.
+    /// as a new Face ID enrolment may leave it, fails every try and may outlive deleting the app: without this the app
+    /// would stay on the lock, and getting out would rest on reinstalling it. Forgetting asks no Face ID; the session at
+    /// the Mac lives until «Aparatos» revokes it or it expires unused.
     func pairAgainFromLock() {
         guard case .locked(let message) = phase, message != nil else { return }
         pairAgain()
