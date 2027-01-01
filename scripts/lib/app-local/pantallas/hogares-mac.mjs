@@ -26,9 +26,10 @@ function hogar(h, enLaTerminal) {
   return `<li class="hm-hogar" data-fila="${h.fila}"><div><b>${esc(h.nombre ?? "Hogar sin nombre")}</b>${estado ? `<span class="tj-estado">${estado}</span>` : ""}</div>${accion ? `<div class="hm-accion">${accion}</div>` : ""}</li>`;
 }
 
+/** One person of the book. The column titles show once above the rows, so each field carries its own name for a screen reader. */
 function filaDePersona(n) {
-  return `<div class="hm-persona"><label>Nombre<input type="text" name="persona_${n}_nombre" maxlength="80" autocomplete="off"></label>`
-    + `<label>Peso<input type="number" name="persona_${n}_peso" min="1" max="99" step="1" value="1" inputmode="numeric"></label>`
+  return `<div class="hm-persona"><input type="text" name="persona_${n}_nombre" maxlength="80" autocomplete="off" aria-label="Nombre de la persona ${n}">`
+    + `<input type="number" name="persona_${n}_peso" min="1" max="99" step="1" value="1" inputmode="numeric" aria-label="Peso de la persona ${n}">`
     + `<label class="hm-yo"><input type="radio" name="yo" value="${n}">Soy yo</label></div>`;
 }
 
@@ -38,7 +39,7 @@ function personasDelLibro() {
   const mas = Array.from({ length: PERSONAS_DE_MAS }, (_, i) => filaDePersona(PERSONAS_A_LA_VISTA + i + 1)).join("");
   return `<fieldset class="hm-libro"><legend>Personas del libro compartido</legend>`
     + `<p class="tj-detalle">El peso dice qué parte de cada gasto le toca: dos personas con peso 1 pagan mitad y mitad; una con peso 2 paga el doble. Marca cuál eres tú.</p>`
-    + `${vista}<details class="hm-mas"><summary>Más personas</summary>${mas}</details>`
+    + `<div class="hm-persona hm-columnas" aria-hidden="true"><span>Nombre</span><span>Peso</span></div>${vista}<details class="hm-mas"><summary>Más personas</summary>${mas}</details>`
     + `<label class="hm-yo"><input type="radio" name="yo" value="nadie" checked>Ninguna soy yo</label></fieldset>`;
 }
 
@@ -80,14 +81,15 @@ export const CSS_HOGARES_MAC = `.hm-hogares{list-style:none;margin:0;padding:0;d
 .hm-fuera{font-size:var(--t-xs);color:var(--t-suave)}html[data-ventana] .hm-fuera{display:none}
 details.hm-crear{margin:0}details.hm-crear .cuerpo{display:grid;gap:var(--sp-3);padding-bottom:var(--sp-3)}
 .hm-form{display:grid;gap:var(--sp-3)}
-.hm-form>label,.hm-persona label{display:grid;gap:var(--sp-1);font-size:var(--t-sm)}
+.hm-form>label{display:grid;gap:var(--sp-1);font-size:var(--t-sm)}
 .hm-form fieldset{display:grid;gap:var(--sp-2);margin:0;padding:0;border:0;min-width:0}
 .hm-form legend{padding:0;margin-bottom:var(--sp-2);font-size:var(--t-sm);font-weight:600}
 .hm-tipo{display:flex;align-items:flex-start;gap:var(--sp-2);padding:var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);cursor:pointer}
 .hm-tipo:has(input:checked){border-color:var(--t-acento-texto);background:var(--t-acento-suave)}
 .hm-tipo input{margin-top:3px}.hm-tipo span{display:grid;gap:2px}.hm-tipo small{color:var(--t-suave);font-size:var(--t-xs)}
-.hm-persona{display:grid;grid-template-columns:minmax(0,1fr) 5.5rem auto;align-items:end;gap:var(--sp-2)}
-.hm-persona input[type=number]{width:100%}
+.hm-persona{display:grid;grid-template-columns:minmax(0,1fr) 5.5rem auto;align-items:center;gap:var(--sp-2)}
+.hm-persona>input{width:100%}
+.hm-columnas{font-size:var(--t-sm);margin-bottom:calc(-1 * var(--sp-1))}
 .hm-yo{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--ctl);font-size:var(--t-sm)}
 .hm-mas,.hm-mas[open]{margin:0;padding:0;border:0;border-radius:0;background:none;overflow:visible}
 .hm-mas>summary{min-height:var(--ctl);padding:0;display:flex;align-items:center;gap:var(--sp-2);cursor:pointer;color:var(--t-acento-texto);font-weight:600}

@@ -107,6 +107,11 @@ test("creating takes the free row, names this household first, lists only folder
   assert.match(pagina.cuerpo, /¿Cómo se llama este hogar\?<input type="text" name="nombre_este"/, "an unlisted household is named first");
   assert.match(pagina.cuerpo, /<input type="radio" name="tipo" value="hogar" checked required><span><b>Hogar<\/b>/);
   assert.match(pagina.cuerpo, /<input type="radio" name="tipo" value="libro" required><span><b>Libro compartido<\/b>/);
+  // A book's people: the titles «Nombre» and «Peso» show once, and every field still says to a screen reader which it is.
+  assert.equal(pagina.cuerpo.match(/<span>Nombre<\/span><span>Peso<\/span>/g)?.length, 1);
+  const campos = [...pagina.cuerpo.matchAll(/<input type="(?:text|number)" name="persona_(\d+)_(nombre|peso)"[^>]*>/g)];
+  assert.ok(campos.length > 0);
+  for (const [campo, n, cual] of campos) assert.match(campo, new RegExp(`aria-label="${cual === "nombre" ? "Nombre" : "Peso"} de la persona ${n}"`), campo);
 
   const r = await m.pedir("POST", RUTAS.hogaresCrear, { cuerpo: { nombre: "Casa padres sint", tipo: "hogar", nombre_este: "Casa propia sint" } });
   assert.equal(r.codigo, 200, r.cuerpo.slice(0, 300));
