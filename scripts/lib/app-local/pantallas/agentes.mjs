@@ -36,7 +36,7 @@ function stateAndButtons(x) {
     const leftover = x.resto ? form(RUTAS.agentesApagar, x.id, "", "Quitar el archivo suelto") : "";
     const loose = x.carpetaIlegible ? "No pude leer de qué carpeta venía." : `Venía de <code>${esc(x.carpeta ?? "")}</code>${x.id === "avisos" && x.dias ? `, con ${x.dias} días de anticipación según su archivo` : ""}.`;
     return { text: `<span class="age-estado">Apagado</span>${x.resto ? `<p class="age-nota">Quedó un archivo suelto de un intento anterior. ${loose} Quítalo antes de encenderlo.</p>` : ""}`,
-      buttons: x.resto ? leftover : form(RUTAS.agentesEncender, x.id, days, "Encender…", "k-boton is-preview") };
+      buttons: x.resto ? leftover : form(RUTAS.agentesEncender, x.id, days, "Encender…", "k-boton") };
   }
   // Launchd and the saved plist name different folders, or one of them cannot be read: no switch is offered, only turning off.
   const other = x.divergen

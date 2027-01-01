@@ -111,17 +111,17 @@ function saldos(s) {
     ? `<ul class="lb-filas">${s.mes.movimientos.map((m) => `<li${m.cuenta ? "" : " data-no-cuenta"}><b>${esc(m.texto)}</b><span>${esc(m.cifra)} · ${fecha(m.fecha)} · ${esc(m.estado)}</span></li>`).join("")}</ul>`
     : `<p class="tj-detalle">Nada anotado este mes.</p>`;
   return `<section class="tj lb-hoja" data-libro-hoja="saldos">${volver()}`
-    + `<div class="tj-tarjeta lb-panel"><h3>Entre los ${s.gente}</h3><p class="tj-cifra">${esc(s.total)}</p><p class="tj-detalle">lo anotado que cuenta, hasta hoy</p></div>`
-    + `<div class="tj-tarjeta lb-panel"><h3>Cada quien</h3><ul class="lb-filas lb-gente">${gente}</ul>${notasDelFondo(s.fondoActos)}</div>`
-    + `<div class="tj-tarjeta lb-panel"><h3>Para quedar a mano</h3>${pasos}<p class="tj-detalle">finco no mueve dinero: cada quien paga por su lado y lo anota aquí.</p></div>`
-    + `<div class="tj-tarjeta lb-panel"><h3>En ${esc(s.mes.nombre)}</h3>${mes}<p><a class="k-action" href="${RUTAS.libroResumen}">Resumen del mes</a></p></div></section>`;
+    + `<div class="tj-tarjeta lb-panel"><h2>Entre los ${s.gente}</h2><p class="tj-cifra">${esc(s.total)}</p><p class="tj-detalle">lo anotado que cuenta, hasta hoy</p></div>`
+    + `<div class="tj-tarjeta lb-panel"><h2>Cada quien</h2><ul class="lb-filas lb-gente">${gente}</ul>${notasDelFondo(s.fondoActos)}</div>`
+    + `<div class="tj-tarjeta lb-panel"><h2>Para quedar a mano</h2>${pasos}<p class="tj-detalle">finco no mueve dinero: cada quien paga por su lado y lo anota aquí.</p></div>`
+    + `<div class="tj-tarjeta lb-panel"><h2>En ${esc(s.mes.nombre)}</h2>${mes}<p><a class="k-action" href="${RUTAS.libroResumen}">Resumen del mes</a></p></div></section>`;
 }
 
 function resumen(r) {
   const meses = `<nav class="tj-pagina" aria-label="Otros meses"><a class="k-action" href="${enlace(RUTAS.libroResumen, { mes: r.anterior })}">← Mes anterior</a>`
     + (r.siguiente ? `<a class="k-action" href="${enlace(RUTAS.libroResumen, { mes: r.siguiente })}">Mes siguiente →</a>` : `<span class="tj-sin">Mes siguiente →</span>`) + `</nav>`;
   return `<section class="tj lb-hoja" data-libro-hoja="resumen">${volver(RUTAS.libroSaldos, "← Saldos")}`
-    + `<div class="tj-tarjeta lb-panel"><h3>${esc(r.nombre)}</h3><pre class="lb-resumen" data-libro-resumen>${esc(r.texto)}</pre>`
+    + `<div class="tj-tarjeta lb-panel"><h2>${esc(r.nombre)}</h2><pre class="lb-resumen" data-libro-resumen>${esc(r.texto)}</pre>`
     + `<div class="tj-acciones"><button class="k-boton is-filled" type="button" data-libro-copiar hidden>Copiar</button></div>`
     + `<p class="tj-detalle" data-libro-copiado>Lo copias tú; finco no lo manda.</p></div>${meses}</section>`;
 }
@@ -168,7 +168,7 @@ export function paginaLibro(estado) {
 // panels are the cards' own surface, and a movement that does not count is drawn quieter, never hidden.
 const CSS_LIBRO = `.lb-pre{margin-bottom:calc(var(--sp-2)*-1)}
 .tj-tarjeta[data-estado="revisar"] .tj-estado{background:var(--t-sup);color:var(--t-tinta);border:1px solid var(--t-linea)}
-.lb-hoja{gap:var(--sp-3)}.lb-panel h3{margin:0;font-size:var(--t-sm);color:var(--t-suave);font-weight:600}
+.lb-hoja{gap:var(--sp-3)}.lb-panel h2{margin:0;font-size:var(--t-sm);color:var(--t-suave);font-weight:600}
 .lb-filas{list-style:none;margin:0;padding:0;display:grid}
 .lb-filas li{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-top:1px solid var(--t-linea)}
 .lb-filas li:first-child{border-top:0}.lb-filas span{font-size:var(--t-sm);text-align:right;font-variant-numeric:tabular-nums}

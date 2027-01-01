@@ -109,8 +109,8 @@ mould in the page's first comment when you add one, and let the rules in the nex
   («Tu tablero se arma con tres cosas», `scripts/lib/app-local/pantallas/inicio.mjs`) on the board and on «Tu registro»
   with an empty ledger (`app-vacio.html`, `primer-uso-registro.html`), the confirmation of a figure.
 
-Every mould shares the top bar with its section marked (see the page rules), the title as the only
-`h1`, and one filled button.
+Every mould shares the top bar with its section marked, or declared as none (see the page rules), the title as the
+only `h1`, and one filled button.
 
 ## First screen
 
@@ -128,14 +128,18 @@ in the report, not silently changed.
 ## Page rules
 
 Each rule is a test over the HTML of a rendered synthetic page, with no browser. The fast gate runs them
-on the first-run pages and one full household (`scripts/lib/arnes-visual.test.mjs`); the harness runs
-them on the whole export (`tests/herramientas/arnes-visual.mjs` writes `rules.json`).
+on the first-run pages and one full household's board, «Tus tarjetas» and «Tus hogares»
+(`scripts/lib/arnes-visual.test.mjs`); the harness runs them on the whole export (`tests/herramientas/arnes-visual.mjs`
+writes `rules.json`).
 
 - One `h1` per page.
-- At most one filled button per page: a `k-boton is-filled`, or a button whose class the page's CSS paints with the
-  solid accent in a rule of its own (`.tj-enviar{background:var(--t-acento)}` counts; a fill that depends on the rest of
-  the page, such as `is-preview`, does not).
-- A page with the top bar marks one destination with `aria-current="page"`.
+- At most one filled button per page: a button or link that is `k-boton is-filled`, or whose background the page's
+  own CSS paints with the solid accent at rest, through whichever selector wins the cascade
+  (`tests/herramientas/css-cascade.mjs`). `.tj-enviar`, `.registro button.pap-primero` and `.esc-zona button[type=submit]`
+  count; so does an `is-preview` while the page has no other filled button. A fill that a later rule turns off, or that
+  shows only on hover or focus, does not.
+- A page with the top bar marks one destination with `aria-current="page"`. A page that belongs to none of them (a
+  refusal, «Los montos están ocultos», «Tus tarjetas» and «Tus hogares») says so with `data-sin-destino` on the bar.
 - No raw ISO date (`2026-10-05`), no snake_case id (`gasto_fijo`) and no internal reference (`FIC-48`,
   `recibo 0306`) in the visible text. The phrases are the closed list `PALABRAS_QUE_NO_LLEGAN` in
   `scripts/lib/lenguaje-claro.mjs`; a file name such as `2026-03.pdf` is not a date.

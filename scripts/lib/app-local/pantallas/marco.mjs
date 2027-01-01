@@ -440,8 +440,8 @@ const seccionesDeCabeza = (nav, sinDestino) => `<nav aria-label="Secciones"${sin
  * 0307): su hoja va DESPUÉS de la de la app, nunca en su lugar. `actual` es el id de la página en
  * curso (`estado.pagina`): marca su destino con `aria-current`, servido, sin JavaScript. `volver`
  * (`{href, texto}`) es la pantalla MADRE que la barra no tiene (una cola vuelve a sus grupos): va
- * arriba de la ceja, en acento. `sinDestino` es de las páginas que no pertenecen a ningún destino: la de rechazo y
- * el aviso de «Los montos están ocultos».
+ * arriba de la ceja, en acento. `sinDestino` is for the pages that belong to none of the destinations: a refusal, the
+ * «Los montos están ocultos» notice, and «Tus tarjetas» with «Tus hogares», which every other page leads back to.
  */
 export function pagina({ titulo, encabezado, cuerpo, acuse = null, huecos = [], sinCabeza = false, aPortada = "a la portada", cabecera = null, css = "", actual = null, ceja = "Finanzas del hogar", lado = "", debajo = "", volver = null, refrescar = null, sinDestino = false, aTarjetas = true, soloTarjetas = false }) {
   const aqui = actual ? RUTA_DE_PAGINA[actual] : null;
