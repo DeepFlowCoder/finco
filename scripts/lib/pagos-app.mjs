@@ -362,6 +362,8 @@ const negar = (codigo, motivo, glosa) => ({ codigo, tipo: HTML, cuerpo: paginaNe
  * @param {boolean} [p.ctx.montos]  si ESTA corrida revela cifras (el permiso del PROCESO)
  * @param {(nivel?: string|null) => ({ok:true, modelo:object, tablero?:object|null, tablero_motivo?:string}|{ok:false, motivo:string})} p.ctx.leerModelo
  *        Recibe el `?nivel=` de «/» (mirar otro nivel NO escribe; el armado decide si lo conoce).
+ *        It may answer a promise: the door that also reads the parents' shared book (FC-Entry 152) runs that installation's
+ *        command, and then this answer is a promise too.
  * @returns {{codigo:number, tipo:string, cuerpo:string, cabeceras?:object, vida:boolean,
  *            motivo?:string, apagar?:string}}
  */
@@ -430,12 +432,18 @@ export function manejarPagos({ metodo, ruta, consulta = {}, cabeceras = {}, cuer
   // nivel redibuja el tablero y NO escribe nada (PR 6, D2; recibo 0362).
   const mira = ruta === RUTAS_PAGOS.inicio && typeof consulta.nivel === "string" && consulta.nivel !== "" ? consulta.nivel : null;
   const leido = leerModelo(mira);
+  const pagina = (l) => paginaConModelo(l, { ruta, juez, montos, conGasto: typeof leerGasto === "function" });
+  return typeof leido?.then === "function" ? leido.then(pagina) : pagina(leido);
+}
+
+/** The page of `ruta` drawn from the model just read, after the session said yes. */
+function paginaConModelo(leido, { ruta, juez, montos, conGasto }) {
   if (!leido?.ok) {
     return { codigo: 500, tipo: HTML, cuerpo: paginaNegada("modelo-ilegible", MOTIVOS_DE_PUERTA["modelo-ilegible"]),
       vida: true, motivo: "modelo-ilegible" };
   }
   const modelo = leido.modelo;
-  const rutas = { inicio: RUTAS_PAGOS.inicio, pagos: RUTAS_PAGOS.pagos, planear: RUTAS_PAGOS.planear, ficha: (f) => `${RUTAS_PAGOS.ficha}${huellaDeFicha(f)}`, gasto: typeof leerGasto === "function" ? RUTAS_PAGOS.gasto : null };
+  const rutas = { inicio: RUTAS_PAGOS.inicio, pagos: RUTAS_PAGOS.pagos, planear: RUTAS_PAGOS.planear, ficha: (f) => `${RUTAS_PAGOS.ficha}${huellaDeFicha(f)}`, gasto: conGasto ? RUTAS_PAGOS.gasto : null };
 
   const abajo = juez.tipo === "permanente" ? FORM_SALIR : "";
   // LA PUERTA ABRE EN EL TABLERO DEL DISEÑO (PR 6, D2; recibo 0362): con el tablero leído, «/» ES

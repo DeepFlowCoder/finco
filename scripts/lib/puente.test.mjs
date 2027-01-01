@@ -11,6 +11,7 @@
 //   · the way back: «Por cobrar» per sibling and «Por pagar» in the agenda, a gap (never a zero) when the parents' household
 //     is closed, and that closed household's refusal in words with nothing written on either side;
 //   · «Tu parte cambió»: a sent expense the book put in doubt counts whole again only after «Actualizar»;
+//   · the phone's «Pagos y deuda» reads the book only when the door's one account is the administrator's;
 //   · only the administrator: the partner's page never runs the other installation and the taps refuse them;
 //   · the child gets four variables and answers only to a pipe.
 import test, { after } from "node:test";
@@ -34,6 +35,8 @@ import { composicionDelLedger } from "./presupuesto-disco.mjs";
 import { leerModeloPagos } from "./pagos-disco.mjs";
 import { renderPagos } from "./pagos-pantalla.mjs";
 import { leerModeloAsesor } from "./asesor/disco.mjs";
+import { manejarPagos, RUTAS_PAGOS } from "./pagos-app.mjs";
+import { leerTableroConPuente } from "./tablero-hogar-disco.mjs";
 import { ARCHIVO_PUNTERO, DIR_GENERACIONES } from "./hogar-unidad.mjs";
 
 // The four variables the approved contract lets the other installation's command receive (FC-Entry 152).
@@ -256,6 +259,25 @@ test("the way back: «Por pagar» and «Por cobrar» per sibling from the book, 
   assert.equal(h.registro().gastos.has(h.hashes.hermano), false, "nothing is recorded here");
   assert.equal(h.registro().gastos.size, propioAntes.gastos.size);
   assert.ok(bytesDelHogar(h.padres).equals(libroAntes), "nothing is written there");
+});
+
+test("the phone's «Pagos y deuda» reads the parents' book only when the door's one account is the administrator's", async () => {
+  const h = await dosHogares();
+  await h.app()("POST", RUTAS.puenteMandarGuardar, { linea_hash: h.hashes.padres, concepto: "Salud" });
+  const antes = h.llamadas.length;
+  // The door after its session said yes; `para` is the one tailnet account the door serves.
+  const puerta = (para) => manejarPagos({ metodo: "GET", ruta: RUTAS_PAGOS.pagos, cabeceras: { host: "127.0.0.1:18095" }, ctx: {
+    puerto: 18095, montos: true, juez: { tipo: "permanente", sesion: () => ({ ok: true }) },
+    leerModelo: (nivel) => leerTableroConPuente({ dbPath: h.rutas.db, raiz: h.propio, hoy: HOY, nivel, asesor: false, hogarDir: join(h.propio, "data", "hogar"), para, puente: h.puente }),
+  } });
+  const admin = await puerta(LOGIN_ADMIN);
+  assert.equal(admin.codigo, 200, admin.motivo);
+  assert.match(pesosDe(admin.cuerpo), /Carla\s+te debe en el libro de tus padres\s+\$800\.00/);
+  assert.equal(h.llamadas.length, antes + 1);
+  const otra = await puerta("pau@ejemplo.test");
+  assert.equal(otra.codigo, 200, otra.motivo);
+  assert.equal(/Beto|Carla|libro de tus padres/.test(pesosDe(otra.cuerpo)), false, "no sibling's name or position");
+  assert.equal(h.llamadas.length, antes + 1, "a door for another account never runs the other installation");
 });
 
 test("«Tu parte cambió»: when the book puts a sent expense in doubt, «Actualizar» makes the whole charge count again", async () => {

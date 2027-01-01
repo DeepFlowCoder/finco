@@ -17,6 +17,7 @@
 import { insumosDePendientesDatos } from "./pendientes-datos-disco.mjs";
 import { componerPendientesDatos } from "./pendientes-datos.mjs";
 import { leerModeloPagos } from "./pagos-disco.mjs";
+import { leerVistaDelPuente } from "./puente-cliente.mjs";
 import {
   leerIngresos, leerParticipantes, leerTrayectoriaDeuda, leerHistorialHitosDeuda, leerMetasModelo, leerCuentas, leerVerificaciones, leerLedgerCategorizado,
 } from "./ledger.mjs";
@@ -85,11 +86,12 @@ export function metasDelLibro(db, hoy) {
  * @param {object|null} [p.categorizacion]  las rutas de la categorización viva (la app las trae)
  * @param {boolean} [p.asesor]  si se leen los conteos del asesor (la app sí; el teléfono no)
  * @param {string} [p.bitacora]  el directorio de la bitácora del asesor (las pruebas pasan uno de descarte)
+ * @param {object|null} [p.puente]  the parents' shared book already read for the administrator (`leerTableroConPuente`)
  * @returns {{ok:true, tablero:object|null, tablero_motivo?:string, modelo:object} | {ok:false, motivo:string, errores?:object[]}}
  */
-export function leerTableroHogar({ dbPath, raiz = null, hoy, nivel = null, categorizacion = null, asesor = true, bitacora = DIR_BITACORA_DEFAULT, quien = "tablero", ventanaDias = 7, extra = null, tambienVentanas = [] } = {}) {
+export function leerTableroHogar({ dbPath, raiz = null, hoy, nivel = null, categorizacion = null, asesor = true, bitacora = DIR_BITACORA_DEFAULT, quien = "tablero", ventanaDias = 7, extra = null, tambienVentanas = [], puente = null } = {}) {
   const leido = leerModeloPagos({
-    dbPath, raiz, hoy, quien, categorizacion, ventanaDias, tambienVentanas,
+    dbPath, raiz, hoy, quien, categorizacion, ventanaDias, tambienVentanas, puente,
     extra: (db, insumos) => ({
       adicional: extra ? extra(db, insumos) : null,
       registro: {
@@ -130,4 +132,14 @@ export function leerTableroHogar({ dbPath, raiz = null, hoy, nivel = null, categ
     porVentana = Object.fromEntries(Object.entries(leido.modelosPorVentana ?? {}).map(([v, modelo]) => [v, { modelo, tablero: construirTableroHogar({ modelo, nivel: null, ...leido.registro, asesor: null }) }]));
   } catch { porVentana = {}; }
   return { ok: true, tablero, modelo: leido.modelo, adicional: leido.adicional, pendientes: leido.registro.pendientes, ...(leido.modelosPorVentana ? { porVentana } : {}) };
+}
+
+/**
+ * The phone's board door's reading (onboarding-formulario.mjs): the board above and, when the one account the door serves
+ * (`para`) is this household's administrator, the parents' shared book through the bridge (FC-Entry 152), so «Pagos y deuda»
+ * says «Por cobrar» and «Por pagar» per sibling. A promise, because reading the book runs the other installation's command;
+ * `puente` carries the bridge client's own options (a test's list and runner).
+ */
+export async function leerTableroConPuente({ hogarDir, para, puente = {}, ...opciones }) {
+  return leerTableroHogar({ ...opciones, puente: await leerVistaDelPuente({ hogarDir, para, ...puente }) });
 }

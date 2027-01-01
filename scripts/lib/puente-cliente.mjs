@@ -103,10 +103,12 @@ export function cuentaDelPuente({ hogarDir, raiz = RAIZ, ruta = rutaDeLaLista() 
  * The shared book's «estado» for this household's administrator, read now and kept nowhere: `{ok:true, vista}`, or
  * `{ok:false, motivo}` when the bridge exists and could not be read (the parents' household closed, no answer), or null
  * when this Mac holds no bridge (no other installation, it is not a shared book, or this household has no administrator).
+ * `para` is the one account a page serves, when it serves one (the phone's board door): the book is read only when that
+ * account is the administrator's, so a page for anyone else never runs the other installation.
  */
-export async function leerVistaDelPuente({ hogarDir, ...opciones } = {}) {
+export async function leerVistaDelPuente({ hogarDir, para, ...opciones } = {}) {
   const cuenta = cuentaDelPuente({ hogarDir, ...opciones });
-  if (!cuenta) return null;
+  if (!cuenta || (para !== undefined && para !== cuenta)) return null;
   const r = await preguntarAlOtroHogar("estado", {}, { ...opciones, cuenta });
   if (r.ok) return { ok: true, vista: r, cuenta };
   return SIN_PUENTE.has(r.motivo) ? null : { ok: false, motivo: r.motivo, cuenta };
