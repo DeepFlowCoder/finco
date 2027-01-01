@@ -10,6 +10,7 @@
 import { TOKENS_DE_COLOR } from "./pagina-local.mjs";
 import { pngDelIcono } from "./icono-finanzas.mjs";
 import { RUTAS_APARATOS } from "./app-local/contrato-aparatos.mjs";
+import { TIPO_LIBRO } from "./libro-juez.mjs";
 
 const [CLARO, OSCURO] = TOKENS_DE_COLOR["t-sup"];
 const [FONDO_CLARO] = TOKENS_DE_COLOR["t-bg"];
@@ -33,12 +34,16 @@ export const ETIQUETAS_DE_APP = [
   `<link rel="apple-touch-icon" href="${RUTAS_DE_IDENTIDAD.icono180}">`,
 ].join("\n");
 
-/** El manifiesto: pantalla completa (`standalone`), abre en «Tus tarjetas» y declara los iconos de arriba. */
-export function manifiesto({ inicio }) {
+/** What a household is, in the person's words: a shared book, or the finances of a household of any other kind. */
+export const QUE_ES_EL_HOGAR = Object.freeze({ libro: "Libro compartido", finanzas: "Finanzas del hogar" });
+const queEsElHogar = (tipoDeHogar) => (tipoDeHogar === TIPO_LIBRO ? QUE_ES_EL_HOGAR.libro : QUE_ES_EL_HOGAR.finanzas);
+
+/** The manifest: full screen (`standalone`), opens on «Tus tarjetas», says what the household is and declares the icons above. */
+export function manifiesto({ inicio, tipoDeHogar = null }) {
   return {
     name: "finco",
     short_name: "finco",
-    description: "Finanzas del hogar",
+    description: queEsElHogar(tipoDeHogar),
     lang: "es",
     id: "/",
     start_url: inicio,
@@ -59,10 +64,10 @@ const una = (clave, f) => guardados.get(clave) ?? guardados.set(clave, f()).get(
 const icono = (lado, sangrado) => una(`${lado}${sangrado}`, () => pngDelIcono(lado, { sangrado }));
 
 /** `ruta → {codigo, tipo, cuerpo}` de los activos estáticos de la identidad. */
-export function activoDeIdentidad(ruta, { inicio }) {
+export function activoDeIdentidad(ruta, { inicio, tipoDeHogar = null }) {
   const png = (cuerpo) => ({ codigo: 200, tipo: "image/png", cuerpo });
   switch (ruta) {
-    case RUTAS_DE_IDENTIDAD.manifiesto: return { codigo: 200, tipo: "application/manifest+json; charset=utf-8", cuerpo: JSON.stringify(manifiesto({ inicio })) };
+    case RUTAS_DE_IDENTIDAD.manifiesto: return { codigo: 200, tipo: "application/manifest+json; charset=utf-8", cuerpo: JSON.stringify(manifiesto({ inicio, tipoDeHogar })) };
     case RUTAS_DE_IDENTIDAD.icono32: return png(icono(32, false));
     case RUTAS_DE_IDENTIDAD.icono180: return png(icono(180, true));
     case RUTAS_DE_IDENTIDAD.icono192: return png(icono(192, true));

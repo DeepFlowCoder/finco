@@ -262,8 +262,13 @@ export function despacharLibro({ metodo, ruta, consulta = {}, cuerpo = {}, archi
   return metodo === "GET" && !ctx.atajo ? redirigir(RUTAS.tarjetas) : rechazar("Un libro compartido no lleva esto", "libro-sin-finanzas", 404);
 }
 
+/** Whether the request's household is a shared book (`ctx.tipoDeHogar`, read once per request by the dispatch). */
+export const esLibroCompartido = (ctx) => ctx.tipoDeHogar === TIPO_LIBRO;
+/** The page a household goes back to when there is no other: a shared book's cards, the board of any other household. */
+export const inicioDelHogar = (ctx) => (esLibroCompartido(ctx) ? RUTAS.tarjetas : RUTAS.tablero);
+
 /** Every page of a shared book's household wears the book's bar, whichever route drew it; any other household's goes as drawn. */
 export function conBarraDelHogar(r, ctx) {
-  if (ctx.tipoDeHogar !== TIPO_LIBRO || typeof r?.cuerpo !== "string" || !String(r.tipo ?? "").startsWith("text/html")) return r;
+  if (!esLibroCompartido(ctx) || typeof r?.cuerpo !== "string" || !String(r.tipo ?? "").startsWith("text/html")) return r;
   return { ...r, cuerpo: conBarraDelLibro(r.cuerpo) };
 }

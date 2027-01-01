@@ -29,9 +29,9 @@ const respuestaDeEmparejar = (ctx, r, tipo, persona) => r.ok ? pantalla(ctx, { e
   : r.motivo === "confirmar-encender" ? pantalla(ctx, confirmarEncender(tipo, persona)) : pantalla(ctx, negativa(r.motivo, r.programa));
 const confirmo = (cuerpo) => cuerpo?.confirmar === "1";
 
-/** Los activos estáticos: se arrancan en la raíz del despacho y no dependen de datos del hogar. */
-const activo = (ruta) => () => {
-  const a = activoDeIdentidad(ruta, { inicio: RUTAS.tarjetas });
+/** The static assets: served from the dispatch's root, with no household data; the manifest says the household's kind. */
+const activo = (ruta) => (_ins, { ctx }) => {
+  const a = activoDeIdentidad(ruta, { inicio: RUTAS.tarjetas, tipoDeHogar: ctx.tipoDeHogar });
   return { codigo: a.codigo, tipo: a.tipo, cuerpo: a.cuerpo };
 };
 

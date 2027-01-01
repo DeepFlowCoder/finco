@@ -21,7 +21,7 @@ import { esc, envolver, REFERENTE_DE_PORTERO, CSS_GRAFICAS, CSS_TABLERO, CSS_KIT
 import { RUTAS, glifoDeHueco } from "../contrato.mjs";
 import { compararVersiones } from "../../version.mjs";
 import { MARCA_DE_MONTOS } from "../montos-ocultos.mjs";
-import { ETIQUETAS_DE_APP } from "../../identidad-instalable.mjs";
+import { ETIQUETAS_DE_APP, QUE_ES_EL_HOGAR } from "../../identidad-instalable.mjs";
 import { nombreDeCategoria, nombreDeFiltro, nombreDeOrigen, idDeOrigen, fechaCorta } from "../../nombres-del-hogar.mjs";
 import { fechaLarga } from "../../fecha-palabras.mjs";
 import { pesos } from "../../pesos.mjs";
@@ -468,15 +468,20 @@ ${seccionesDeCabeza(nav, sinDestino || soloTarjetas)}
   });
 }
 
+const CEJA_DE_FINANZAS = `<p class="k-ceja">${esc(QUE_ES_EL_HOGAR.finanzas)}</p>`;
+const CEJA_DEL_LIBRO = `<p class="k-ceja">${esc(QUE_ES_EL_HOGAR.libro)}</p>`;
+
 /**
  * Any page, drawn by whichever route, with the bar `pagina({ soloTarjetas: true })` draws: no sections, and «finco» leads to
- * the cards. A shared book's household wears it on every page, «Tus hogares» and «Aparatos» included (`rutas/libro.mjs`).
+ * the cards. A shared book's household wears it on every page, «Tus hogares» and «Aparatos» included (`rutas/libro.mjs`), and
+ * the kicker that names a household of finances names the book instead.
  */
 export function conBarraDelLibro(html) {
   if (typeof html !== "string") return html;
   return html.replace(/<div class="cabeza">[\s\S]*?<div class="cabeza-fin">/, (barra) => barra
     .replace(/<a class="marca" href="[^"]*" title="[^"]*">finco<\/a>/, marcaDeCabeza(true))
-    .replace(/<nav aria-label="Secciones"[^>]*>[\s\S]*?<\/nav>/, seccionesDeCabeza("", true)));
+    .replace(/<nav aria-label="Secciones"[^>]*>[\s\S]*?<\/nav>/, seccionesDeCabeza("", true)))
+    .replace(CEJA_DE_FINANZAS, CEJA_DEL_LIBRO);
 }
 
 /**
