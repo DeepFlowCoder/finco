@@ -9,6 +9,7 @@ import { tarjetasDelLibro, saldosDelLibro, resumenDelMes, hechasDelLibro, actoDe
 import { leerLineaDelLibro, destinoEnElServidor, centavosDeMonto } from "../libro-linea.mjs";
 import { personasDelHogar, nombreDelHogar, rolDePeticion, personaDePeticion, hechasDelHogar, anotarResuelta } from "../hogar-de-tarjetas.mjs";
 import { HTML, base, dibujar, glosa, codigoDe } from "./comun.mjs";
+import { verTusDatos } from "./registro.mjs";
 import { conBarraDelLibro } from "../pantallas/marco.mjs";
 
 const TIPO_LIBRO = "libro-compartido";
@@ -238,10 +239,10 @@ export const RUTEO_LIBRO = Object.freeze({
 
 /**
  * The household's kind (`ctx.tipoDeHogar`, read once per request by the dispatch) decides every request but the household's
- * own. In a shared book `/tarjetas` is its page, `/libro/*` its acts, the CFO's routes a refusal, a finance page leads to the
- * cards and a finance act is refused with nothing written. An unreadable kind refuses them all. In any other household
- * `/libro/*` is refused and the rest goes on as before (null). The «Gasto» shortcut reads its refusal as JSON, as it reads
- * every answer.
+ * own. In a shared book `/tarjetas` is its page, `/libro/*` its acts, the CFO's routes a refusal, «Tu registro» in the Mac window
+ * only «Tus datos», any other finance page leads to the cards and a finance act is refused with nothing written. An unreadable
+ * kind refuses them all. In any other household `/libro/*` is refused and the rest goes on as before (null). The «Gasto» shortcut
+ * reads its refusal as JSON, as it reads every answer.
  */
 export function despacharLibro({ metodo, ruta, consulta = {}, cuerpo = {}, archivos = null, ctx, hoy }) {
   const clave = `${metodo} ${ruta}`;
@@ -256,6 +257,8 @@ export function despacharLibro({ metodo, ruta, consulta = {}, cuerpo = {}, archi
   if (SIN_CFO.has(clave)) return rechazar("Este hogar no usa CFO", "libro-sin-cfo", 404);
   if (clave === `GET ${RUTAS.tarjetas}`) return verTarjetas({ consulta, ctx, hoy });
   if (delLibro) return RUTEO_LIBRO[clave](null, { consulta, cuerpo, archivos, ctx, hoy });
+  // «Tus datos» is the household's: the window's «Tu registro» and its return after an import land there, and its delete link lives there.
+  if (clave === `GET ${RUTAS.registro}` && ctx.via !== "hogar" && !ctx.atajo) return verTusDatos({ consulta, ctx });
   return metodo === "GET" && !ctx.atajo ? redirigir(RUTAS.tarjetas) : rechazar("Un libro compartido no lleva esto", "libro-sin-finanzas", 404);
 }
 

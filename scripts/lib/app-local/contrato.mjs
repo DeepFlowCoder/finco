@@ -273,7 +273,7 @@ export const RUTAS_CSV_ACTIVIDAD = Object.freeze([RUTAS.actividadSimular, RUTAS.
   RUTAS.actividadCsvSimular, RUTAS.actividadCsvGuardar]);
 
 /** Las páginas que existen. Una página nueva entra acá y en `validarEstado`, o no se dibuja. */
-export const PAGINAS = Object.freeze(["ingreso", "contador", "ordenarCompras", "portada", "historial", "grupos", "cola", "etiquetas", "propuestas", "asesor-propuestas", "vivienda", "reglas", "aplicar", "corregir", "estados", "tablero", "pagos", "registro", "ficha", "baja", "refinanciar", "huecos", "escenario", "gasto", "suscripciones", "presupuesto", "novedades", "aparatos", "semana", "cfo", "actividad", "saldoHoy", "anotar", "confirmar", "buscar", "rechazo", "apagada", "tarjetas", "hogares", "libro"]);
+export const PAGINAS = Object.freeze(["ingreso", "contador", "ordenarCompras", "portada", "historial", "grupos", "cola", "etiquetas", "propuestas", "asesor-propuestas", "vivienda", "reglas", "aplicar", "corregir", "estados", "tablero", "pagos", "registro", "ficha", "baja", "refinanciar", "huecos", "escenario", "gasto", "suscripciones", "presupuesto", "novedades", "aparatos", "semana", "cfo", "actividad", "saldoHoy", "anotar", "confirmar", "buscar", "rechazo", "apagada", "tarjetas", "hogares", "libro", "datos"]);
 
 // A2: the pure projection's vocabularies, which a test holds identical to historial-cambios; an author may also be a person id.
 export const CAMPOS_DE_HISTORIAL = Object.freeze({
@@ -464,6 +464,7 @@ export function validarEstado(estado) {
       }
     }
   }
+  if (estado.pagina === "datos" && (!estado.datos || typeof estado.datos !== "object")) e.push("datos:sin-datos");
   if (estado.pagina === "registro") {
     for (const ent of ENTIDADES_DE_FICHA) {
       if (!Array.isArray(estado.fichas?.[ent])) { e.push(`registro:${ent}-no-lista`); continue; }

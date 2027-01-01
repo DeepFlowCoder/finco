@@ -638,14 +638,15 @@ const VEREDICTO_DEL_VOLUMEN = {
 const ALCANCE_DEL_VOLUMEN = " No cuenta la copia anterior de tu hogar que sigue guardada: de ella no prometo nada.";
 const comprobacionDelVolumen = (v, copias) => (v ? `<p class="reg-glosa" data-volumen="${esc(v.veredicto)}">${esc((VEREDICTO_DEL_VOLUMEN[v.veredicto] ?? VEREDICTO_DEL_VOLUMEN["no-se-pudo"])(v))} No moví, copié ni borré nada.${v.veredicto === "cabe" && copias !== undefined && copias !== 0 ? ALCANCE_DEL_VOLUMEN : ""}</p>` : "");
 
-export function panelDeDatos(e) {
+/** `contador: false` leaves out «Paquete para tu contador»: a shared book has no statements to put in it. */
+export function panelDeDatos(e, { contador = true } = {}) {
   if (!e.datos) return "";
   const i = e.datos.importacion;
   const ultima = i ? `<p class="reg-glosa" data-importacion>Última importación: ${archivosIguales(i.archivos, i.origen === "zip" ? "al .zip" : "a la carpeta")} (${esc(bytesLegibles(i.bytes))}).${i.migrado ? ` Tu libro pasó de la versión ${esc(i.migrado.de)} a la ${esc(i.migrado.a)}; quedó un punto de restauración.` : ""}${i.guardado ? " Lo que tenías se guardó antes en un .zip." : ""}</p>${i.falta.length ? `<div data-lo-que-falta><b>Lo que falta</b><ul>${i.falta.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}` : "";
   return `<section class="reg-panel" id="tus-datos" aria-labelledby="reg-datos-t"><div class="reg-cab"><h3 id="reg-datos-t">Tus datos</h3><span class="reg-glosa">la copia sale a la carpeta que eliges; finco no la cifra</span></div>
 <p>Exporta todo a un .zip que se abre con cualquier programa, o importa una carpeta o un .zip de finco. El .zip va en claro, sin contraseña: guárdalo donde sólo tú lo veas. Una copia de tus datos se protege con ese .zip, que resguardas tú, y con la herramienta de respaldo de tu propia Mac; finco no cifra copias por su cuenta.</p>
 <p class="reg-glosa" data-copias>${esc(avisoDeCopias())}</p>
-<div class="reg-agregar reg-enlaces"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a><a class="reg-volver" href="${RUTAS.registroContador}">Paquete para tu contador</a><a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a>${enlaceDeBorrarCopia(e.datos.copias)}<a class="reg-volver" href="${RUTAS.registro}?volumen=comprobar#tus-datos">Comprobar si cabe en el volumen cifrado</a></div>${e.datos.copias === null ? '<p class="reg-glosa" data-copias-sin-leer>No pude comprobar si queda una copia anterior de tu hogar.</p>' : ""}${comprobacionDelVolumen(e.datos.volumen, e.datos.copias)}${ultima}</section>`;
+<div class="reg-agregar reg-enlaces"><a class="reg-volver" href="finco-ventana:exportar">Exportar mis datos</a>${contador ? `<a class="reg-volver" href="${RUTAS.registroContador}">Paquete para tu contador</a>` : ""}<a class="reg-volver" href="finco-ventana:importar">Importar una carpeta o un .zip</a>${enlaceDeBorrarCopia(e.datos.copias)}<a class="reg-volver" href="${RUTAS.registro}?volumen=comprobar#tus-datos">Comprobar si cabe en el volumen cifrado</a></div>${e.datos.copias === null ? '<p class="reg-glosa" data-copias-sin-leer>No pude comprobar si queda una copia anterior de tu hogar.</p>' : ""}${comprobacionDelVolumen(e.datos.volumen, e.datos.copias)}${ultima}</section>`;
 }
 
 /** The destructive link exists only when an eligible copy does: `undefined` = not who administers, `null` = the read failed (said on its own line below the links, not taken as zero). */
@@ -699,5 +700,18 @@ ${mantenimiento()}
     actual: "registro",
     titulo: "finco · tu registro", encabezado: "Tu registro", ceja: "Lo que el tablero usa para calcular", css: `${CSS_REGISTRO}\n${CSS_INICIO}\n${CSS_HUECOS}\n${CSS_SALUD}\n${CSS_AGENTES}\n${CSS_SALIDAS}`,
     cuerpo, acuse: e.acuse ?? null, huecos: e.huecos ?? [],
+  });
+}
+
+/** A shared book's «Tu registro» in the Mac window: a book registers no accounts, cards or loans, so only its data and the disk line. */
+export function paginaDatos(e) {
+  return pagina({
+    actual: "registro",
+    titulo: "finco · tu registro", encabezado: "Tu registro", ceja: "Tus datos y dónde quedan", css: CSS_REGISTRO,
+    cuerpo: `<div class="registro reg-hoja">
+${lineaDeDisco(e)}
+${panelDeDatos(e, { contador: false })}
+</div>`,
+    acuse: e.acuse ?? null, huecos: e.huecos ?? [],
   });
 }
