@@ -256,6 +256,9 @@ function exigirPublicacionCompleta(ctx, estado) {
  */
 function leerComo(ctx, actor, ganchos, leer) {
   verificarHogar(ctx);
+  // A household of the other kind may hold no ledger at all (one made with no movements yet): its kind answers before SQLite
+  // opens, so it is never reported as a book that could not be read.
+  if (tipoDeHogar(ctx.dirConfig) !== TIPO_LIBRO) throw error("hogar-sin-libro");
   recuperarPendientes(ctx);
   ganchos.antesDeLeer?.();
   const db = abrirLedgerLectura(ctx.rutaLibro);

@@ -7,7 +7,8 @@
 //   · «Actualizar a vX» installs into each other household in turn through its own package, and one that fails keeps its version
 //     and says why, without stopping the next;
 //   · a household still being made is no other installation to the bridge (FC-Entry 153): nothing runs there and the board
-//     shows nothing of it until it is whole.
+//     shows nothing of it until it is whole; a whole «Hogar» with no ledger yet answers the bridge that it is no shared book,
+//     while a shared book with no ledger still says its book is missing.
 // Programs (`open`, `ditto`, the package's own programs) are stand-ins that record their calls. Every household is invented.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -21,6 +22,8 @@ import { MARCA_HOGAR_NUEVO, destinoDeFila } from "./hogares-mac.mjs";
 import { crearDesdeLaTerminal, pedirEnLaTerminal, prepararHogarNuevo } from "./hogar-nuevo.mjs";
 import { instalarEnLosDemas } from "./hogares-version.mjs";
 import { cuentaDelPuente, leerVistaDelPuente } from "./puente-cliente.mjs";
+import { ejecutarPuente } from "./puente-libro.mjs";
+import { VERSION_PUENTE } from "./puente-contrato.mjs";
 
 const TMP = mkdtempSync(join(tmpdir(), "hogar-nuevo-"));
 process.env.FC_CANDADOS_RAIZ = join(TMP, "candados");
@@ -142,6 +145,27 @@ test("while a household is still being made, the bridge finds no other installat
   assert.deepEqual(corridas, []);
   rmSync(join(carpeta, MARCA_HOGAR_NUEVO));
   assert.equal(cuentaDelPuente(puente), TITULAR.login, "once whole, it is the installation the bridge asks");
+});
+
+test("the bridge's «estado» in a whole «Hogar» with no ledger yet says it is no shared book; a shared book with no ledger says its book is missing", () => {
+  const m = unaMac();
+  const preguntar = (raiz) => {
+    const lineas = [];
+    const entrada = Buffer.from(JSON.stringify({ version: VERSION_PUENTE, cuenta: TITULAR.login }));
+    const codigo = ejecutarPuente(["estado"], { esTubo: () => true, entrada: () => entrada, salida: (l) => lineas.push(JSON.parse(l)), err: () => {}, raiz });
+    return { codigo, lineas };
+  };
+  const hogar = join(m.mac, "finco-casa-hermanos-sint");
+  mkdirSync(join(hogar, "data", "hogar"), { recursive: true, mode: 0o700 });
+  guardarPersonas(join(hogar, "data", "hogar"), [TITULAR]);
+  assert.deepEqual(preguntar(hogar), { codigo: 1, lineas: [{ ok: false, version: VERSION_PUENTE, motivo: "hogar-sin-libro" }] });
+  assert.equal(existsSync(join(hogar, "data", "base_datos", "ledger.sqlite")), false, "asking creates no ledger");
+  const libro = join(m.mac, "finco-casa-padres-sint");
+  mkdirSync(join(libro, "data", "hogar"), { recursive: true, mode: 0o700 });
+  guardarPersonas(join(libro, "data", "hogar"), [TITULAR]);
+  mkdirSync(join(libro, "config"), { mode: 0o700 });
+  writeFileSync(join(libro, "config", "tipo-hogar.json"), JSON.stringify({ tipo: "libro-compartido" }) + "\n");
+  assert.deepEqual(preguntar(libro), { codigo: 1, lineas: [{ ok: false, version: VERSION_PUENTE, motivo: "ledger-ausente" }] });
 });
 
 test("«Actualizar a vX» installs into each other household through its own package, and one that fails keeps its version and says why", () => {
