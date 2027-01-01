@@ -109,7 +109,9 @@ export function cuentaDelPuente({ hogarDir, raiz = RAIZ, ruta = rutaDeLaLista() 
  * account is the administrator's, so a page for anyone else never runs the other installation.
  */
 export async function leerVistaDelPuente({ hogarDir, para, ...opciones } = {}) {
-  const cuenta = cuentaDelPuente({ hogarDir, ...opciones });
+  // The account first, so a page for anyone else looks at no other folder. The question itself finds the other installation,
+  // once, and answers «sin-otro-hogar» before anything runs when there is none.
+  const cuenta = hogarDir ? cuentaDelAdministrador(hogarDir) : null;
   if (!cuenta || (para !== undefined && para !== cuenta)) return null;
   const r = await preguntarAlOtroHogar("estado", {}, { ...opciones, cuenta });
   if (r.ok) return { ok: true, vista: r, cuenta };
