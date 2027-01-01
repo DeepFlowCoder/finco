@@ -26,7 +26,7 @@ export const onThePartnersPhone = (page) => caraDelHogar(page, { persona: { nomb
  * The page as the Mac window shows it: the window marks its pages before they load (scripts/ventana-mac/Ventana.swift,
  * a script at document start), and the mark shows the update control beside the version.
  */
-const inTheWindow = (page) => {
+export const inTheWindow = (page) => {
   const marked = page.replace(/<html\b/, '<html data-ventana="1"');
   assert.notEqual(marked, page, "the page has a root element for the window to mark");
   return marked;
