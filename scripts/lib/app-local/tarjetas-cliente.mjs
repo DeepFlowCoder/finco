@@ -45,6 +45,7 @@ export const JS_TARJETAS_CLIENTE = `(() => {
     const destinoDelLibro = ${destinoDelLibro.toString()};
     const personas = JSON.parse(libro.dataset.personas || "[]");
     const yo = libro.dataset.yo ? Number(libro.dataset.yo) : null;
+    const fondo = libro.dataset.fondo ? JSON.parse(libro.dataset.fondo) : null;
     const texto = libro.querySelector("[data-libro-texto]");
     const recibo = libro.querySelector("[data-libro-recibo]");
     const fila = libro.querySelector("[data-libro-archivo]");
@@ -56,7 +57,7 @@ export const JS_TARJETAS_CLIENTE = `(() => {
       const conRecibo = Boolean(recibo.files && recibo.files.length);
       fila.hidden = !conRecibo;
       nombre.textContent = conRecibo ? recibo.files[0].name : "";
-      destino.textContent = aviso || destinoDelLibro(leerLineaDelLibro(texto.value, personas, yo), { hogar: libro.dataset.hogar, personas, conRecibo }, pesos);
+      destino.textContent = aviso || destinoDelLibro(leerLineaDelLibro(texto.value, personas, yo, fondo), { hogar: libro.dataset.hogar, personas, conRecibo, fondo }, pesos);
     };
     texto.addEventListener("input", () => { aviso = ""; pintar(); });
     recibo.addEventListener("change", () => {
@@ -67,9 +68,15 @@ export const JS_TARJETAS_CLIENTE = `(() => {
     });
     libro.querySelector("[data-libro-quitar]").addEventListener("click", () => { recibo.value = ""; aviso = ""; pintar(); });
     libro.querySelector("form").addEventListener("submit", (e) => {
-      if (leerLineaDelLibro(texto.value, personas, yo).tipo !== "gasto") e.preventDefault();
+      if (leerLineaDelLibro(texto.value, personas, yo, fondo).tipo !== "gasto") e.preventDefault();
     });
     pintar();
+  }
+  // «Adjuntar recibo» on a card: choosing the file sends it, so its «Guardar recibo» is only for a page with no script.
+  for (const archivo of document.querySelectorAll("[data-libro-adjuntar]")) {
+    const enviar = archivo.form.querySelector("[data-libro-adjuntar-enviar]");
+    if (enviar) enviar.hidden = true;
+    archivo.addEventListener("change", () => { if (archivo.files && archivo.files.length) archivo.form.requestSubmit(); });
   }
   // «Copiar» exists only where the browser lets a page write the clipboard; without it the text stays there to select.
   const copiar = document.querySelector("[data-libro-copiar]");

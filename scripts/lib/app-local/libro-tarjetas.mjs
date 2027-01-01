@@ -7,7 +7,8 @@
 // household's lock and saves only when the token is the same. Balances come from `libro-cuentas.mjs` and are never kept.
 //
 // The common fund (FC-Entry 150) is no person: it is left out of every list of people, gets its own line on the sheets and
-// no card is drawn toward it. What it holds and the steps that refill it come from `libro-cuentas.mjs`, as the Mac shows them.
+// no card asks anyone to pay into it. What it holds and the steps that refill it come from `libro-cuentas.mjs`, as the Mac
+// shows them; what someone says they put in reaches whoever administers as a card to confirm.
 import { juzgar } from "../libro-juez.mjs";
 import { saldos, pagosMinimos, repartir, esFondo, fondoDe, enElFondo } from "../libro-cuentas.mjs";
 import { pesos } from "../pesos.mjs";
@@ -24,6 +25,8 @@ const abs = (b) => (b < 0n ? -b : b);
 
 /** The book's active people, the common fund left out: who can pay, owe or be named in the box. */
 export const genteDelLibro = (estado) => estado.personas.filter((p) => !p.retirada_en && !esFondo(p)).map(({ id, nombre, peso }) => ({ id, nombre, peso }));
+/** The common fund as the box names it, or null when the book has none. */
+export const fondoDelLibro = (estado) => { const f = fondoDe(estado); return f ? { id: f.id, nombre: f.nombre } : null; };
 
 /** The asker's own book person (linked to their identity in the household's list) and the signatures their acts carry. */
 export function quienSoy(estado, persona) {
@@ -53,7 +56,7 @@ function nombres(estado, lista) {
 const CAMPOS_DE_ACTO = Object.freeze({
   "gasto-anotar": ["plantilla", "pagador_id", "fecha"], "gasto-dudar": ["id"], "gasto-aclarar": ["id"], "gasto-retirar": ["id"],
   "pago-anotar": ["de_id", "a_id", "centavos", "fecha"], "pago-recibido": ["de_id", "a_id", "centavos", "fecha"],
-  "pago-confirmar": ["id"], "pago-no-lo-ve": ["id"], "pago-retirar": ["id"], "pago-corregir": ["id"],
+  "pago-confirmar": ["id"], "pago-no-lo-ve": ["id"], "pago-retirar": ["id"], "pago-corregir": ["id"], "pago-dudar": ["id"], "pago-aclarar": ["id"],
 });
 
 export function actoDeCampos(campos, estado) {
@@ -78,6 +81,17 @@ export function actoDeCampos(campos, estado) {
 }
 
 const texto = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, String(x)]));
+
+/**
+ * The expense as it stands, said again: the correction a receipt turns into once its bytes arrive. Its token is what the
+ * card's «Adjuntar recibo» carries, so the book saves the receipt only on the expense the person saw. It is no card act:
+ * `actoDeCampos` never builds it, so no button can save this correction without a receipt. Null for an expense that is not
+ * there, is withdrawn or already has proof.
+ */
+export function correccionSinRecibo(estado, id) {
+  const g = estado.gastos.find((x) => x.id === id && x.estado !== "retirado" && x.prueba === "dicho");
+  return g ? { acto: "gasto-corregir", id: g.id, fecha: g.fecha, concepto: g.concepto, categoria: g.categoria, centavos: g.centavos, pagador_id: g.pagador_id, prueba: "dicho" } : null;
+}
 
 /** `{desde, hasta, nombre}` of the period a template asks about today: the calendar month, its half, the week from Monday, or the year. */
 function periodoDe(cadencia, hoy) {
@@ -136,9 +150,10 @@ const ultimoQue = (historial, acto, id) => historial.find((h) => h.acto === acto
 const DIAS_DE_REVISION = 30, REVISIONES_A_LA_VEZ = 10;
 
 /**
- * The cards, in the order the person meets them: a template that asks who paid, the payments that wait for them, what they
- * owe, a doubt on what they noted, what others noted for them to review, and their position. `elegir` is the id of the
- * template card whose «Otra persona» was pressed. Whoever only reads gets what they owe and their position, with «Ver saldos».
+ * The cards, in the order the person meets them: a template that asks who paid, the payments that wait for them, the
+ * payments only whoever administers can confirm, what they owe, a doubt on what they noted, what others noted for them to
+ * review, and their position. `elegir` is the id of the template card whose «Otra persona» was pressed. Whoever only reads
+ * gets what they owe and their position, with «Ver saldos».
  */
 export function tarjetasDelLibro({ estado, historial = [], vistos = new Set(), persona, via, rol, hoy, elegir = null, lista = [] }) {
   const actor = { persona, via };
@@ -153,6 +168,12 @@ export function tarjetasDelLibro({ estado, historial = [], vistos = new Set(), p
     return { tipo: confirmar ? "confirmar" : "acto", texto: textoDelBoton, lleno, campos: texto(confirmar ? campos : { ...campos, token: j.token }) };
   };
   const enlace = (textoDelBoton, destino, lleno = false) => ({ tipo: "enlace", texto: textoDelBoton, destino, lleno });
+  // «Adjuntar recibo» sends a file, so it carries the token of the correction the receipt would make, judged the same way.
+  const recibo = (g) => {
+    const acto = correccionSinRecibo(estado, g.id);
+    const j = acto && juzgar(estado, actor, acto);
+    return j?.ok ? { tipo: "recibo", texto: "Adjuntar recibo", lleno: false, campos: texto({ gasto: g.id, token: j.token }) } : null;
+  };
   const con = (lista_) => lista_.filter(Boolean);
   const tarjetas = [];
   for (const t of escribe ? estado.plantillas.filter((p) => p.estado === "activa") : []) {
@@ -179,6 +200,18 @@ export function tarjetasDelLibro({ estado, historial = [], vistos = new Set(), p
       if (acciones.length) tarjetas.push({ id: `no-lo-ve|${p.id}`, etiqueta: "Te espera", fuente: "Pago entre ustedes", titulo: `${n.id(p.a_id)} no ve tu pago`, cifra: dinero(p.centavos), nota: `${fechaCorta(p.fecha)} · dejó de contar`, acciones });
     }
   }
+  // A payment into the fund, or to someone nobody can act as, waits for whoever administers: the judge lets only them
+  // confirm it (FC-Entry 119, 150). What they noted themselves asks nothing of them.
+  for (const p of estado.pagos) {
+    if (p.estado !== "dicho" || p.a_id === yo?.id || p.de_id === c.fondo?.id || firmas.includes(p.autor)) continue;
+    const confirmar = boton("Confirmar", { acto: "pago-confirmar", id: p.id }, { lleno: true });
+    if (!confirmar) continue;
+    const alFondo = p.a_id === c.fondo?.id;
+    tarjetas.push({ id: `confirmar|${p.id}`, etiqueta: "Te espera", fuente: alFondo ? "Fondo común" : "Pago entre ustedes",
+      titulo: alFondo ? `${n.id(p.de_id)} dice que puso dinero en el fondo común` : `${n.id(p.de_id)} dice que le pagó ${n.a(p.a_id)}`, cifra: dinero(p.centavos),
+      nota: `${fechaCorta(p.fecha)} · ya cuenta; ${alFondo ? "confírmalo cuando lo veas en el fondo" : `${n.id(p.a_id)} no usa la app, así que lo confirmas tú`}`,
+      acciones: con([boton("Poner en duda", { acto: "pago-dudar", id: p.id }), confirmar]) });
+  }
   c.pasos.forEach((x, i) => {
     if (!yo || x.de !== yo.id || x.a === c.fondo?.id) return;
     const pague = escribe ? boton("Ya le pagué", { acto: "pago-anotar", de_id: yo.id, a_id: x.a, centavos: x.centavos, fecha: hoy }, { lleno: true }) : null;
@@ -188,9 +221,17 @@ export function tarjetasDelLibro({ estado, historial = [], vistos = new Set(), p
   });
   for (const g of estado.gastos) {
     if (g.estado !== "en-duda" || !firmas.includes(g.autor)) continue;
-    const acciones = con([boton("Retirarlo", { acto: "gasto-retirar", id: g.id }, { confirmar: true }), boton("Sigue igual", { acto: "gasto-aclarar", id: g.id }, { lleno: true })]);
+    const acciones = con([recibo(g), boton("Retirarlo", { acto: "gasto-retirar", id: g.id }, { confirmar: true }), boton("Sigue igual", { acto: "gasto-aclarar", id: g.id }, { lleno: true })]);
     const duda = ultimoQue(historial, "gasto-dudar", g.id);
     if (acciones.length) tarjetas.push({ id: `duda|${g.id}`, etiqueta: "Te espera", fuente: "Gasto en duda", titulo: `${duda ? n.firma(duda.autor) : "Alguien"} puso en duda ${g.concepto}`, cifra: dinero(g.centavos), nota: "no cuenta hasta que lo aclares", acciones });
+  }
+  for (const p of estado.pagos) {
+    if (p.estado !== "en-duda" || !firmas.includes(p.autor)) continue;
+    const acciones = con([boton("Retirarlo", { acto: "pago-retirar", id: p.id }, { confirmar: true }), boton("Sigue igual", { acto: "pago-aclarar", id: p.id }, { lleno: true })]);
+    const duda = ultimoQue(historial, "pago-dudar", p.id), quien = duda ? n.firma(duda.autor) : "Alguien";
+    if (acciones.length) tarjetas.push({ id: `duda-pago|${p.id}`, etiqueta: "Te espera", fuente: "Pago en duda",
+      titulo: p.de_id === yo?.id ? `${quien} puso en duda tu pago ${n.a(p.a_id)}` : `${quien} puso en duda el pago ${n.de(p.de_id)} ${n.a(p.a_id)}`,
+      cifra: dinero(p.centavos), nota: `${fechaCorta(p.fecha)} · no cuenta hasta que lo aclares`, acciones });
   }
   const desde = new Date(Date.UTC(...hoy.split("-").map((x, i) => Number(x) - (i === 1 ? 1 : 0))) - DIAS_DE_REVISION * 864e5);
   const revisar = escribe ? estado.gastos.filter((g) => g.estado === "anotado" && !firmas.includes(g.autor) && !vistos.has(g.id) && new Date(g.creado_en) >= desde).reverse().slice(0, REVISIONES_A_LA_VEZ) : [];
@@ -198,7 +239,7 @@ export function tarjetasDelLibro({ estado, historial = [], vistos = new Set(), p
     const parte = yo && g.partes.some((x) => x.persona_id === yo.id) ? `${dinero(repartir(g.centavos, g.partes, g.pagador_id).get(yo.id))} te toca` : "no te toca nada";
     const dudar = boton("Poner en duda", { acto: "gasto-dudar", id: g.id });
     tarjetas.push({ id: `revisar|${g.id}`, etiqueta: "Para revisar", fuente: `Lo anotó ${n.firma(g.autor)}`, titulo: `${g.concepto} · pagó ${n.id(g.pagador_id)}`, cifra: dinero(g.centavos),
-      nota: `${fechaCorta(g.fecha)} · ${PRUEBA[g.prueba] ?? g.prueba} · ${parte}`, acciones: con([dudar, { tipo: "visto", texto: "Se ve bien", lleno: true, gasto: String(g.id) }]) });
+      nota: `${fechaCorta(g.fecha)} · ${PRUEBA[g.prueba] ?? g.prueba} · ${parte}`, acciones: con([recibo(g), dudar, { tipo: "visto", texto: "Se ve bien", lleno: true, gasto: String(g.id) }]) });
   }
   const neto = yo ? c.s.get(yo.id) ?? 0n : 0n;
   tarjetas.push(yo
@@ -210,9 +251,9 @@ export function tarjetasDelLibro({ estado, historial = [], vistos = new Set(), p
 
 /**
  * «Antes de guardar» of a withdrawal, the one act a card asks about twice: what goes, and that the book keeps showing it.
- * Null when the act is not a withdrawal or names nothing that is there.
+ * `persona` is who asks, so their own payment reads «tu pago». Null when the act is not a withdrawal or names nothing that is there.
  */
-export function confirmacionDe(acto, estado, lista = []) {
+export function confirmacionDe(acto, estado, lista = [], persona = null) {
   const n = nombres(estado, lista);
   if (acto?.acto === "gasto-retirar") {
     const g = estado.gastos.find((x) => x.id === acto.id);
@@ -220,7 +261,11 @@ export function confirmacionDe(acto, estado, lista = []) {
   }
   if (acto?.acto === "pago-retirar") {
     const p = estado.pagos.find((x) => x.id === acto.id);
-    return p ? { id: `no-lo-ve|${p.id}`, titulo: "Retirar tu pago", frase: `Tu pago de ${dinero(p.centavos)} a ${n.id(p.a_id)} deja de contar en los saldos. El libro lo sigue mostrando como retirado.` } : null;
+    if (!p) return null;
+    const suyo = p.de_id === quienSoy(estado, persona).yo?.id;
+    // The card it replaces: a payment in doubt has its own, one its receiver does not see has another.
+    return { id: `${p.estado === "en-duda" ? "duda-pago" : "no-lo-ve"}|${p.id}`, titulo: suyo ? "Retirar tu pago" : "Retirar el pago",
+      frase: `${suyo ? "Tu pago" : `El pago ${n.de(p.de_id)}`} de ${dinero(p.centavos)} ${n.a(p.a_id)} deja de contar en los saldos. El libro lo sigue mostrando como retirado.` };
   }
   return null;
 }
@@ -229,30 +274,46 @@ const ESTADO_DE_GASTO = Object.freeze({ anotado: "cuenta", "en-duda": "en duda, 
 const ESTADO_DE_PAGO = Object.freeze({ dicho: "dicho, ya cuenta", confirmado: "confirmado", "no-lo-ve": "no lo ve, no cuenta", "en-duda": "en duda, no cuenta", retirado: "retirado" });
 
 /**
- * «Saldos»: the total noted, each person's put, share and balance, the fund's line, the payments that leave everyone even
- * (with «Ya me pagó» for the receiver when the judge accepts it) and this month's movements.
+ * «Saldos»: the total noted, each person's put, share and balance, the fund's line with what can be noted about it, the
+ * payments that leave everyone even (with «Ya me pagó» for the receiver, or «Ya le pagó» for a receiver who cannot say it,
+ * when the judge accepts it) and this month's movements.
  */
 export function saldosDelLibro({ estado, persona, via, rol, hoy, lista = [] }) {
-  const actor = { persona, via }, { yo } = quienSoy(estado, persona), n = nombres(estado, lista), c = cuentas(estado);
+  const actor = { persona, via }, { yo } = quienSoy(estado, persona), n = nombres(estado, lista), c = cuentas(estado), escribe = ESCRIBEN.includes(rol);
+  const juzgado = (campos, quien = actor) => { const a = actoDeCampos(texto(campos), estado); const j = a && juzgar(estado, quien, a); return j?.ok ? j : null; };
+  // Can the receiver say «Ya me pagó» themselves? Asked of the judge as them: nobody can for a person with no link or who only reads.
+  const puedeDecirlo = (campos) => {
+    const p = estado.personas.find((x) => x.id === campos.a_id), m = p?.persona_hogar && estado.listaHogar.find((x) => `${x.persona}:${x.login}` === p.persona_hogar);
+    return Boolean(m && juzgado({ ...campos, acto: "pago-recibido" }, { persona: m.persona, via }));
+  };
   const posicion = (b, mia) => (b > 0n ? `${mia ? "te deben" : "le deben"} ${dinero(b)}` : b < 0n ? `${mia ? "debes" : "debe"} ${dinero(-b)}` : mia ? "estás a mano" : "está a mano");
   const personas = estado.personas.filter((p) => !esFondo(p) && (!p.retirada_en || (c.s.get(p.id) ?? 0n) !== 0n)).map((p) => ({
     nombre: p.nombre, yo: p.id === yo?.id, retirada: Boolean(p.retirada_en),
     puso: dinero(c.puso.get(p.id) ?? 0n), toca: dinero(c.toca.get(p.id) ?? 0n), saldo: posicion(c.s.get(p.id) ?? 0n, p.id === yo?.id) }));
-  // «Ya me pagó» is the receiver's own word that a payment arrived. The fund never receives one here: a step into it is a
-  // line with no button, since only the administrator, on the Mac, confirms what is put in.
+  // «Ya me pagó» is the receiver's own word that a payment arrived. For a receiver who cannot say it, the payer or whoever
+  // administers notes the payment instead («Ya le pagó»). A step into the fund stays a line: what is put in is noted with
+  // the fund's own form below its line, and only whoever administers confirms it.
   const pasos = c.pasos.map((x) => {
-    const campos = { acto: "pago-recibido", de_id: x.de, a_id: x.a, centavos: x.centavos, fecha: hoy };
-    const acto = yo && x.a === yo.id && ESCRIBEN.includes(rol) ? actoDeCampos(texto(campos), estado) : null;
-    const j = acto && juzgar(estado, actor, acto);
+    const base = { de_id: x.de, a_id: x.a, centavos: x.centavos, fecha: hoy };
+    const propio = yo && x.a === yo.id && escribe ? { ...base, acto: "pago-recibido" } : null;
+    const porOtro = !propio && escribe && x.a !== c.fondo?.id && x.de !== c.fondo?.id && !puedeDecirlo(base) ? { ...base, acto: "pago-anotar" } : null;
+    const campos = propio ?? porOtro, j = campos && juzgado(campos);
+    const dicho = propio ? "Ya me pagó" : x.de === yo?.id ? "Ya le pagué" : "Ya le pagó";
     return { de: n.id(x.de), a: x.a === yo?.id ? "tú" : n.id(x.a), cifra: dinero(x.centavos),
-      ...(j?.ok ? { boton: { tipo: "acto", texto: "Ya me pagó", lleno: true, campos: texto({ ...campos, token: j.token }) } } : {}) };
+      ...(j ? { boton: { tipo: "acto", texto: dicho, lleno: true, campos: texto({ ...campos, token: j.token }) } } : {}) };
   });
+  // The fund's own notes, each offered only when the judge would accept it: what the person put in, and, for whoever
+  // administers, what the fund gave back and to whom. The amount is typed, so the save simulates it again.
+  const gente = genteDelLibro(estado);
+  const alFondo = c.fondo && yo && escribe && juzgado({ acto: "pago-anotar", de_id: yo.id, a_id: c.fondo.id, centavos: 1, fecha: hoy });
+  const aQuien = c.fondo && escribe ? gente.filter((p) => juzgado({ acto: "pago-anotar", de_id: c.fondo.id, a_id: p.id, centavos: 1, fecha: hoy })).map(({ id, nombre }) => ({ id, nombre })) : [];
+  const fondoActos = alFondo || aQuien.length ? { puse: Boolean(alFondo), devolvio: aQuien } : null;
   const mes = hoy.slice(0, 7);
   const movimientos = [
     ...estado.gastos.filter((g) => g.fecha.startsWith(mes)).map((g) => ({ fecha: g.fecha, orden: g.id, texto: `${g.concepto} · pagó ${n.id(g.pagador_id)}`, cifra: dinero(g.centavos), estado: ESTADO_DE_GASTO[g.estado] ?? g.estado, cuenta: g.estado === "anotado" })),
     ...estado.pagos.filter((p) => p.fecha.startsWith(mes)).map((p) => ({ fecha: p.fecha, orden: p.id, texto: `Pago ${n.de(p.de_id)} ${n.a(p.a_id)}`, cifra: dinero(p.centavos), estado: ESTADO_DE_PAGO[p.estado] ?? p.estado, cuenta: ["dicho", "confirmado"].includes(p.estado) })),
   ].sort((a, b) => (a.fecha === b.fecha ? b.orden - a.orden : a.fecha < b.fecha ? 1 : -1)).map(({ orden: _orden, ...m }) => m);
-  return { total: dinero(c.total), gente: genteDelLibro(estado).length, personas, fondo: lineaDelFondo(c), pasos, mes: { nombre: mesLargo(mes), movimientos } };
+  return { total: dinero(c.total), gente: gente.length, personas, fondo: lineaDelFondo(c), fondoActos, pasos, mes: { nombre: mesLargo(mes), movimientos } };
 }
 
 const otroMes = (mes, d) => { const [a, m] = mes.split("-").map(Number), f = new Date(Date.UTC(a, m - 1 + d, 1)); return `${f.getUTCFullYear()}-${String(f.getUTCMonth() + 1).padStart(2, "0")}`; };

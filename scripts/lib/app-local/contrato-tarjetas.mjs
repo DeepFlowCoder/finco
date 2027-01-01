@@ -22,6 +22,8 @@ export const RUTAS_TARJETAS = Object.freeze({
   libroSimular: "/libro/simular",
   libroAnotar: "/libro/anotar",
   libroVistoGuardar: "/libro/visto",
+  // The common fund's own notes from «Saldos»: what someone put in and, for whoever administers, what it gave back.
+  libroFondo: "/libro/fondo",
 });
 
 /** The two lanes of the page, by the name the link carries (`?c=`). */
@@ -56,7 +58,7 @@ function errorDeTarjeta(t, i) {
 }
 
 const HOJAS_DEL_LIBRO = Object.freeze(["tarjetas", "saldos", "resumen", "hechas"]);
-const BOTONES_DEL_LIBRO = Object.freeze(["acto", "confirmar", "enlace", "visto"]);
+const BOTONES_DEL_LIBRO = Object.freeze(["acto", "confirmar", "enlace", "visto", "recibo"]);
 const textos = (o, claves) => claves.every((k) => texto(o?.[k]));
 
 /** One card of the book: its words, figure and buttons; whoever only reads gets nothing but «Ver saldos». */
@@ -72,7 +74,8 @@ function errorDeTarjetaDelLibro(t, i, lectura) {
 function erroresDeLibro(l) {
   if (!l || typeof l !== "object" || !HOJAS_DEL_LIBRO.includes(l.hoja) || !texto(l.hogar) || !ROLES_DE_HOGAR_APP.includes(l.rol)) return ["libro:sin-forma"];
   const e = [], lectura = l.rol === "lectura";
-  if (l.caja != null && (lectura || !Array.isArray(l.caja.personas) || !l.caja.personas.every((x) => Number.isInteger(x?.id) && texto(x.nombre)))) e.push("libro:caja");
+  if (l.caja != null && (lectura || !Array.isArray(l.caja.personas) || !l.caja.personas.every((x) => Number.isInteger(x?.id) && texto(x.nombre))
+    || (l.caja.fondo != null && !(Number.isInteger(l.caja.fondo.id) && texto(l.caja.fondo.nombre))))) e.push("libro:caja");
   if (l.confirmar != null && (lectura || !textos(l.confirmar, ["titulo", "frase", "boton"]) || typeof l.confirmar.campos !== "object")) e.push("libro:confirmar");
   if (l.hoja === "tarjetas") {
     if (!Array.isArray(l.tarjetas) || !Number.isInteger(l.indice) || l.indice < 0 || !VISTAS_DE_TARJETAS.includes(l.vista)) return [...e, "libro:tarjetas-sin-forma"];
@@ -81,7 +84,8 @@ function erroresDeLibro(l) {
   if (l.hoja === "saldos") {
     const s = l.saldos;
     if (!s || !texto(s.total) || !Array.isArray(s.personas) || !Array.isArray(s.fondo) || !Array.isArray(s.pasos) || !Array.isArray(s.mes?.movimientos)) return [...e, "libro:saldos-sin-forma"];
-    if (lectura && s.pasos.some((x) => x.boton)) e.push("libro:lectura-con-acto");
+    if (lectura && (s.pasos.some((x) => x.boton) || s.fondoActos)) e.push("libro:lectura-con-acto");
+    if (s.fondoActos != null && !(typeof s.fondoActos.puse === "boolean" && Array.isArray(s.fondoActos.devolvio) && s.fondoActos.devolvio.every((x) => Number.isInteger(x?.id) && texto(x.nombre)))) e.push("libro:fondo-sin-forma");
   }
   if (l.hoja === "resumen" && !textos(l.resumen, ["texto", "nombre", "mes"])) e.push("libro:resumen-sin-forma");
   if (l.hoja === "hechas" && !(Array.isArray(l.hechas) && l.hechas.every((h) => textos(h, ["id", "titulo", "quien"])))) e.push("libro:hechas-sin-forma");

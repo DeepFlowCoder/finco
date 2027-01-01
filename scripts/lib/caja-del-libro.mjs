@@ -1,5 +1,5 @@
 // The shared book's message box as an HTTP body: one multipart form with the typed line (`texto`) and at most one receipt
-// (`recibo`). PURE. It reads parts and sizes only: what the receipt is (a PDF, PNG or JPEG) is judged by the book
+// (`recibo`), or a card's «Adjuntar recibo» with the expense, its token and the card's place (`gasto`, `token`, `n`). PURE. It reads parts and sizes only: what the receipt is (a PDF, PNG or JPEG) is judged by the book
 // (libro-disco.mjs) from its bytes, never from a file name or a declared type.
 import { fronteraDe } from "./recepcion-pdf.mjs";
 import { MAX_RECIBO_BYTES } from "./recibos-hogar.mjs";
@@ -8,8 +8,11 @@ import { MAX_RECIBO_BYTES } from "./recibos-hogar.mjs";
 export const TOPE_DE_LA_CAJA = MAX_RECIBO_BYTES + 64 * 1024;
 const LARGO_DEL_TEXTO = 1000;
 const MAX_CABECERA = 8 * 1024;
-// The form has two fields and the browser may add a submit button's: more parts than this is not this form.
+// The forms have at most four fields and the browser may add a submit button's: more parts than this is not these forms.
 const MAX_PARTES = 8;
+// A card's small fields: ids, a token and the card's place. Longer values are not these fields, and the route refuses them.
+const CAMPOS_CORTOS = Object.freeze(["gasto", "token", "n"]);
+const LARGO_CORTO = 80;
 
 const parametro = (disposicion, nombre) => {
   const m = new RegExp(`;\\s*${nombre}="([^"]*)"|;\\s*${nombre}=([^;\\s"]*)`, "i").exec(disposicion);
@@ -17,8 +20,9 @@ const parametro = (disposicion, nombre) => {
 };
 
 /**
- * `{ok:true, texto, recibo}` (`recibo` is a Buffer or null) or `{ok:false, motivo}`: «caja-ilegible» for a body that is not
- * this form or carries two receipts, «recibo-muy-grande» for a receipt past `MAX_RECIBO_BYTES`.
+ * `{ok:true, texto, recibo, campos}` (`recibo` is a Buffer or null; `campos` holds the card's small fields that came) or
+ * `{ok:false, motivo}`: «caja-ilegible» for a body that is not this form or carries two receipts, «recibo-muy-grande» for a
+ * receipt past `MAX_RECIBO_BYTES`.
  */
 export function leerCaja(cuerpo, tipo) {
   const frontera = fronteraDe(tipo);
@@ -29,6 +33,7 @@ export function leerCaja(cuerpo, tipo) {
   if (i < 0) return { ok: false, motivo: "caja-ilegible" };
   i += delim.length;
   let texto = "", recibo = null, partes = 0;
+  const campos = {};
   for (;;) {
     const cola = cuerpo.subarray(i, i + 2).toString("latin1");
     if (cola === "--") break;
@@ -43,6 +48,7 @@ export function leerCaja(cuerpo, tipo) {
     i = finParte + siguiente.length;
     const nombre = parametro(disposicion, "name"), archivo = parametro(disposicion, "filename");
     if (nombre === "texto" && archivo === null) texto = datos.subarray(0, LARGO_DEL_TEXTO * 4).toString("utf8").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, LARGO_DEL_TEXTO);
+    if (CAMPOS_CORTOS.includes(nombre) && archivo === null) campos[nombre] = datos.length > LARGO_CORTO ? "" : datos.toString("latin1");
     if (nombre !== "recibo" || archivo === null) continue;
     // A file picker left empty sends a part with no name and no bytes: that is no receipt.
     if (archivo === "" && datos.length === 0) continue;
@@ -50,5 +56,5 @@ export function leerCaja(cuerpo, tipo) {
     if (datos.length > MAX_RECIBO_BYTES) return { ok: false, motivo: "recibo-muy-grande" };
     recibo = Buffer.from(datos);
   }
-  return { ok: true, texto, recibo };
+  return { ok: true, texto, recibo, campos };
 }

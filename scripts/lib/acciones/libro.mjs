@@ -43,7 +43,7 @@ export function guardarActo(c, actor, acto, token, ahora) {
 }
 
 /**
- * The box's body: `{ok:true, texto, recibo}` or `{ok:false, motivo}`. `excedido` means the Mac window's transport stopped
+ * The box's body: `{ok:true, texto, recibo, campos}` or `{ok:false, motivo}`. `excedido` means the Mac window's transport stopped
  * keeping bytes past the box's cap, so the receipt was too big.
  */
 export function leerLaCaja(archivos) {
