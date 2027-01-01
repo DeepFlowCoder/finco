@@ -61,6 +61,11 @@ try {
       console.error("  remove the line here and declare it after merge, as releases/lineas/<sha12>.md naming the commit on main");
       console.error("  (releases/README.md «Publishing a version»)");
     }
+    if (a.motivos.some((m) => m.startsWith("line-breaks-notes-contract:"))) {
+      console.error("  a declared line breaks the rules the notes apply to it, which notas would refuse when it cuts the version:");
+      console.error("  novedad and novedad_es are each one line of at most 240 characters, with no figures, markup or class word");
+      console.error("  and the same arreglo: class (releases/README.md «Publishing a version»)");
+    }
     if (a.motivos.some((m) => m.startsWith("notes-hasta-not-on-base:"))) {
       console.error("  notes written on this pull request's branch take as hasta a commit the squash merge leaves out of main:");
       console.error("  leave them out of this pull request and regenerate the notes on main, in a change that carries only the notes");
