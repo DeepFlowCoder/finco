@@ -31,7 +31,7 @@ final class JourneyTests: XCTestCase {
     /// the «Salir» of a session it cannot keep and the notice when the door does not confirm that close. Each waits on the
     /// door and on WebKit's own page and cookie processes. On a loaded runner the first case's «Entrar» took over a minute
     /// to reach Face ID while the same step took seconds in later cases; the app's own part is a moment, so a bound under
-    /// that fails a working app.
+    /// that fails a working app. A link of the door's page waits as long for what it opens (`follow`).
     private let doorAndWebKit: TimeInterval = 120
     private var app: XCUIApplication!
     private var control: Control!
@@ -396,8 +396,8 @@ final class JourneyTests: XCTestCase {
         let before = asks()
         _ = try await control.get("/door/stop")
         XCTAssertTrue(cards.waitForExistence(timeout: 10), "«Tus tarjetas» links «Hechas»")
-        cards.tap()
-        XCTAssertTrue(outage.waitForExistence(timeout: 30), "a stopped door (502 from tailscale serve) shows «Tu Mac no contesta»")
+        XCTAssertTrue(follow(cards, until: { outage.exists }, timeout: doorAndWebKit),
+                      "a stopped door (502 from tailscale serve) shows «Tu Mac no contesta»")
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "outage-check").count, 4,
                        "the screen lists the four things to check")
         XCTAssertEqual(app.webViews.count, 0, "no raw error page")
@@ -425,8 +425,8 @@ final class JourneyTests: XCTestCase {
 
     private func aDoorLinkAndItsFileField() async throws {
         guard openTheBoard() else { return }
-        sendStatement.tap()
-        XCTAssertTrue(app.webViews.staticTexts["Tus estados de cuenta"].firstMatch.waitForExistence(timeout: 30),
+        let statements = app.webViews.staticTexts["Tus estados de cuenta"].firstMatch
+        XCTAssertTrue(follow(sendStatement, until: { statements.exists }, timeout: doorAndWebKit),
                       "«Mandar estado» opens «Tus estados de cuenta» inside the app")
         XCTAssertNotEqual(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").state, .runningForeground,
                           "a door page never goes to Safari")
@@ -931,13 +931,12 @@ final class JourneyTests: XCTestCase {
         let open = app.webViews.links["Abrir el tablero"].firstMatch
         let all = app.webViews.links["Ver todas en lista"].firstMatch
         // «Ver todas en lista» ends the card, where the page's message box, sticky at its bottom, can cover it.
-        if !open.exists && all.exists && reveal(all) { all.tap() }
+        if !open.exists && all.exists && reveal(all) { _ = follow(all, until: { open.exists }, timeout: doorAndWebKit) }
         guard reveal(open) else {
             XCTFail("«Tus tarjetas» carries the board's headline with «Abrir el tablero»")
             return false
         }
-        open.tap()
-        guard sendStatement.waitForExistence(timeout: 30) else {
+        guard follow(open, until: { sendStatement.exists }, timeout: doorAndWebKit) else {
             keep("board-not-opened")
             XCTFail("«Abrir el tablero» opens the board with «Mandar estado», so this step cannot run")
             return false
@@ -1397,6 +1396,29 @@ final class JourneyTests: XCTestCase {
             if towardTheTop { app.webViews.firstMatch.swipeDown() } else { app.webViews.firstMatch.swipeUp() }
         }
         return element.isHittable
+    }
+
+    /// Taps a link of the door's page until `opened` holds, tapping again while the page never began to follow it. In
+    /// one CI run the page's process answered the journey's checks slowly for over a minute after a start, one check in
+    /// 29.5 s, and a tap on «Hechas» in that time started no load: the app's record still named the process of the page
+    /// before, where a load that starts reads 0. A load that started is left to finish.
+    private func follow(_ link: XCUIElement, until opened: () -> Bool, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let shown = pageProcess()
+            link.tap()
+            let again = min(deadline, Date().addingTimeInterval(10))
+            while Date() < again {
+                if opened() { return true }
+                if pageProcess() != shown {
+                    while Date() < deadline && !opened() { Thread.sleep(forTimeInterval: 0.5) }
+                    return opened()
+                }
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            guard link.exists else { break }
+        }
+        return opened()
     }
 
     private func keep(_ name: String, of shown: XCUIApplication? = nil) {
