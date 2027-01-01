@@ -7,13 +7,13 @@ import { nombreDeCategoria } from "../nombres-del-hogar.mjs";
 
 const JUEZ_DE_PREPARADOS = "Preparó tu CFO";
 /** What follows «pago» for each kind, its preposition included: «de» + «el» is written «del». */
-const TRAS_PAGO = Object.freeze({ minimo: "del mínimo", pngi: "para no generar intereses", previsto: "del pago previsto" });
+const TRAS_PAGO = Object.freeze({ minimo: "del mínimo", pngi: "para no generar intereses", previsto: "de lo previsto" });
 const pesosDe = (monto) => `$${Number(monto).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
 /** The card of one draft, by its act. The labels are the real ones: they are read here, for this screen only. */
 function tarjetaDePreparado(p) {
   const c = p.campos;
-  const cab = { id: `preparado|${p.id}`, fuente: "preparado", etiqueta: "Preparó tu CFO", juez: JUEZ_DE_PREPARADOS, soloAdmin: true };
+  const cab = { id: `preparado|${p.id}`, fuente: "preparado", etiqueta: "Te espera", juez: JUEZ_DE_PREPARADOS, soloAdmin: true };
   const acciones = (texto) => [
     { tipo: "linea", texto, ruta: RUTAS.tarjetasPreparadoAbrir, campos: { id: p.id } },
     { tipo: "linea", texto: "Descartar", ruta: RUTAS.tarjetasPreparadoDescartar, campos: { id: p.id } },
