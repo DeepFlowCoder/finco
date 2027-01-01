@@ -157,16 +157,17 @@ export function leerInsumos(rutas, { hoy } = {}) {
  * EL TABLERO DEL HOGAR (`/tablero`), leído por su armado único (`lib/tablero-hogar-disco.mjs`): el
  * MISMO `ModeloPagos` que la puerta del teléfono, en SÓLO LECTURA, con la categorización VIVA de
  * esta app (las rutas de `rutas`, no las de siempre) y la cobertura bajo `raiz`. El `nivel` es el
- * `?nivel=` de la pantalla: elige qué se dibuja, no escribe nada.
+ * `?nivel=` de la pantalla: elige qué se dibuja, no escribe nada. `puente` is the parents' shared book already read for
+ * the administrator (FC-Entry 153), or null for a board that does not read it.
  * @returns {{ok:true, tablero:object} | {ok:false, motivo:string}}
  */
-export function leerTablero(rutas, { hoy, nivel = null, raiz = null, bitacora, extra = null, tambienVentanas = [] } = {}) {
+export function leerTablero(rutas, { hoy, nivel = null, raiz = null, bitacora, extra = null, tambienVentanas = [], puente = null } = {}) {
   if (!existsSync(rutas.db)) return { ok: false, motivo: "sin-ledger" };
   try {
     const r = leerTableroHogar({
       dbPath: rutas.db, raiz, hoy, nivel, quien: "app-local /tablero",
       categorizacion: { taxonomyPath: rutas.taxonomia, localPath: rutas.local, storePath: rutas.store },
-      ...(bitacora ? { bitacora } : {}), extra, tambienVentanas,
+      ...(bitacora ? { bitacora } : {}), extra, tambienVentanas, puente,
     });
     if (!r.ok) return { ok: false, motivo: r.motivo };
     // El chip «estados por bajar» lleva al PRIMER pendiente que cuenta, con el MISMO juez (recibo 0426).

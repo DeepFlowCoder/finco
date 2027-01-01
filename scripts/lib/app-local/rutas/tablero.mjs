@@ -12,6 +12,7 @@ import { bloqueDeDecidir } from "../pantallas/por-decidir.mjs";
 import { estadoDelInicio, huecosDelTablero, panelDeInicio } from "../pantallas/inicio.mjs";
 import { PARA_QUE_SURTA } from "./compartido.mjs";
 import { dibujarTarjetas, EN_RATOS_LIBRES } from "./tarjetas.mjs";
+import { libroDelPuente } from "../puente-tarjetas.mjs";
 import { anotarResuelta, retirarResuelta } from "../hogar-de-tarjetas.mjs";
 
 /** El enlace de un nivel del selector: un FILTRO en la URL (no escribe la declaración). */
@@ -21,10 +22,17 @@ export const hrefNivel = (nombre) => `${RUTAS.tablero}?nivel=${encodeURIComponen
  * El tablero dibujado al nivel que se MIRA, con lo que traiga de fijar el nivel (su simulación, su
  * acuse o sus huecos). Lo lee su armado único (sólo lectura), entero y con sus montos (la cookie de
  * esta app es el permiso, D2), salvo con «Ocultar montos» en la Mac: entonces es el tablero de los teléfonos sin montos.
+ * For the administrator it also reads the parents' shared book for «Con tus hermanos» (FC-Entry 153), never with the amounts
+ * hidden: the answer is then a promise, because reading the book runs the other installation's command.
  */
-export function dibujarTablero(ctx, hoy, { mira = null, simulacion = null, acuse = null, huecos = [], insumos = null, decidida = null } = {}, codigo = 200) {
+export function dibujarTablero(ctx, hoy, opciones = {}, codigo = 200) {
+  const libro = ctx.ocultarMontos ? null : libroDelPuente(ctx);
+  return libro ? libro.then((puente) => tableroLeido(ctx, hoy, opciones, codigo, puente)) : tableroLeido(ctx, hoy, opciones, codigo, null);
+}
+
+function tableroLeido(ctx, hoy, { mira = null, simulacion = null, acuse = null, huecos = [], insumos = null, decidida = null }, codigo, puente) {
   // The «Por decidir» matters are composed over THIS reading (the weekly view's 14-day window comes from the same photo of the ledger), not over a second read.
-  const r = leerTablero(ctx.rutas, { hoy, nivel: mira, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, ...(insumos ? LECTURA_PARA_TARJETAS(hoy) : {}) });
+  const r = leerTablero(ctx.rutas, { hoy, nivel: mira, raiz: ctx.raiz ?? null, bitacora: ctx.bitacora, puente, ...(insumos ? LECTURA_PARA_TARJETAS(hoy) : {}) });
   if (!r.ok) return rechazo("No se pudo dibujar el tablero", [hueco("tablero-ilegible", r.motivo)], 500);
   const t = r.tablero;
   // `tableroCompacto` without amounts never receives a figure (`proyectarSinMontos`) and draws no chart. The level

@@ -250,6 +250,7 @@ ${declararTokens(".tablero", { familias: true, extra: "--acento:var(--t-acento);
 .tablero .monto .num{font-size:var(--t-sm)}
 .tablero .mas{color:var(--t-bien-texto);font-family:var(--t-cifra);font-variant-numeric:tabular-nums;font-weight:600}
 .tablero .lista.metas li{grid-template-columns:minmax(13ch,1fr) auto;row-gap:var(--sp-2)}
+.tablero .lista.hermanos li{grid-template-columns:minmax(13ch,1fr) auto}
 .tablero .lista.metas .barra{grid-column:1/-1;margin-top:0}
 .tablero .lista.metas .veredicto{grid-column:1/-1;margin:0}
 .tablero .lista form{grid-column:2/-1;justify-self:start;margin:0}

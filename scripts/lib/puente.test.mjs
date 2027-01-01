@@ -15,6 +15,8 @@
 //     the door opens on lists no sibling under «Próximos 7 días»;
 //   · «¿Es su pago?» on a transfer older than 60 days (the captain's choice): no card, and its tap sends nothing; a «Sí» cut
 //     short before then keeps its card, even with nothing else for the bridge, and the same tap finishes it once;
+//   · the board's «Con tus hermanos» (the app's «Tablero», on the Mac and the phone, and the board the phone's door opens on):
+//     each sibling for the administrator, nothing for the partner, and a gap (never a zero) when the parents' household is closed;
 //   · an administrator whose account is not the book's: the refusal in words, no sibling's name or position;
 //   · only the administrator: the partner's page never runs the other installation and the taps refuse them;
 //   · the child gets four variables and answers only to a pipe.
@@ -284,7 +286,39 @@ test("the phone's «Pagos y deuda» reads the parents' book only when the door's
   assert.equal(h.llamadas.length, antes + 1, "a door for another account never runs the other installation");
 });
 
-test("the board the phone's door opens on lists no sibling under «Próximos 7 días»: «Por pagar» has no date and misses no data", async () => {
+test("the board's «Con tus hermanos»: each sibling for the administrator, nothing for the partner, a gap when the parents' household is closed", async () => {
+  const h = await dosHogares();
+  const tablero = async (quien) => {
+    const r = await h.app(quien)("GET", RUTAS.tablero);
+    assert.equal(r.codigo, 200, r.cuerpo.slice(0, 400));
+    return r.cuerpo;
+  };
+  const seccion = (html, id) => new RegExp(`<section class="panel" aria-labelledby="${id}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? null;
+  // Beto paid $1,200 among the three: «Por pagar» names him.
+  const antes = await tablero();
+  assert.ok(seccion(antes, "t-hermanos"), "the administrator's board draws «Con tus hermanos»");
+  assert.match(pesosDe(seccion(antes, "t-hermanos")), /Beto\s+le debes · por pagar\s+\$400\s/);
+  // You paid $1,800 for your parents among the three: Carla owes you $800 and you and Beto are even.
+  await h.app()("POST", RUTAS.puenteMandarGuardar, { linea_hash: h.hashes.padres, concepto: "Salud" });
+  const despues = pesosDe(seccion(await tablero(), "t-hermanos"));
+  assert.match(despues, /Carla\s+te debe · por cobrar\s+\$800\s/);
+  assert.doesNotMatch(despues, /Beto/);
+
+  const llamadas = h.llamadas.length;
+  const pareja = await tablero("pareja:mac");
+  assert.equal(seccion(pareja, "t-hermanos"), null);
+  assert.equal(/Beto|Carla|libro de tus padres/.test(pesosDe(pareja)), false, "no sibling's name or position");
+  assert.equal(h.llamadas.length, llamadas, "the partner's board never runs the other installation");
+
+  // The parents' household closed (its pointer names a generation with nothing in it, as when its volume is not open).
+  writeFileSync(join(h.padres, ARCHIVO_PUNTERO), "0b7e0a6e-1c2d-4e5f-8a9b-0c1d2e3f4a5b\n");
+  mkdirSync(join(h.padres, DIR_GENERACIONES, "0b7e0a6e-1c2d-4e5f-8a9b-0c1d2e3f4a5b"), { recursive: true });
+  const cerrado = pesosDe(seccion(await tablero(), "t-hermanos"));
+  assert.match(cerrado, /no se pudo leer el hogar de tus padres/);
+  assert.doesNotMatch(cerrado, /\$|a mano|Carla/, "a gap, never a zero");
+});
+
+test("the board the phone's door opens on lists no sibling under «Próximos 7 días» and names them in «Con tus hermanos»", async () => {
   const h = await dosHogares();
   // Beto paid $1,200 among the three, so you owe him $400: «Pagos y deuda» says so, from the same reading of the book.
   assert.match(pesosDe((await h.puerta(RUTAS_PAGOS.pagos, LOGIN_ADMIN)).cuerpo), /Beto\s+Familiar\s+\$400\.00/);
@@ -296,6 +330,9 @@ test("the board the phone's door opens on lists no sibling under «Próximos 7 d
   assert.ok(proximos, "the board draws «Próximos 7 días»");
   // The invented household's own undated payments stay listed there; only the book's siblings are left out.
   assert.doesNotMatch(pesosDe(proximos[0]), /Beto|Carla/, "no sibling is a payment missing its date");
+  // «Con tus hermanos» says it instead, from the same reading.
+  const hermanos = /<section[^>]*aria-labelledby="t-hermanos"[\s\S]*?<\/section>/.exec(inicio.cuerpo);
+  assert.match(pesosDe(hermanos?.[0] ?? ""), /Beto\s+le debes · por pagar\s+\$400\s/);
 });
 
 test("«¿Es su pago?» on a transfer older than 60 days: no card, and a «Sí» sends nothing", async () => {
