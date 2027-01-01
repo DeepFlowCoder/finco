@@ -7,6 +7,7 @@
 //   · creating takes the free row and puts only the folder, the row and the name on the Mac-level list; a shared book's people
 //     go to the Terminal's request, never to the list;
 //   · a refusal creates nothing.
+// And the project's plain-language rule (`lenguaje-claro.mjs`): the Terminal is what the app opens, never where a person is sent.
 // Each test is its own invented Mac: a temp folder with its household and its own Mac-level list (`FC_LISTA_INSTALACIONES`).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -22,6 +23,7 @@ import { sembrarHogar } from "../../tests/fixtures/tablero-hogar/sembrar.mjs";
 import { registrarInstalacion } from "./instalaciones-hogar.mjs";
 import { MARCA_HOGAR_NUEVO } from "./hogares-mac.mjs";
 import { contextoDelHogar, iniciarLibro } from "./libro-disco.mjs";
+import { juzgarPagina } from "./lenguaje-claro.mjs";
 
 const TMP = mkdtempSync(join(tmpdir(), "hogares-mac-"));
 process.env.FC_CANDADOS_RAIZ = join(TMP, "candados");
@@ -129,6 +131,7 @@ test("creating takes the free row, names this household first, lists only folder
   const m = unaMac();
   const pagina = await m.pedir("GET", RUTAS.hogares);
   assert.ok(formulario(pagina.cuerpo), "a free row offers «Crear otro hogar»");
+  assert.deepEqual(juzgarPagina(pagina.cuerpo), []);
   assert.match(pagina.cuerpo, /¿Cómo se llama este hogar\?<input type="text" name="nombre_este"/, "an unlisted household is named first");
   assert.match(pagina.cuerpo, /<input type="radio" name="tipo" value="hogar" checked required><span><b>Hogar<\/b>/);
   assert.match(pagina.cuerpo, /<input type="radio" name="tipo" value="libro" required><span><b>Libro compartido<\/b>/);
@@ -148,7 +151,8 @@ test("creating takes the free row, names this household first, lists only folder
   assert.deepEqual(readdirSync(nueva), [MARCA_HOGAR_NUEVO], "the new folder holds only its mark until the Terminal makes the household");
   assert.deepEqual(JSON.parse(readFileSync(join(nueva, MARCA_HOGAR_NUEVO), "utf8")), { formato: 1, tipo: "hogar" });
   assert.deepEqual(m.pedidos, [{ raiz: m.raiz, fila: 2, personas: [], paquete: PAQUETE }]);
-  assert.match(r.cuerpo, /<h2 class="tj-titulo">Sigue en la Terminal<\/h2><p class="tj-detalle">Ahí se crea «Casa padres sint»/);
+  assert.match(r.cuerpo, /<h2 class="tj-titulo">La Terminal crea «Casa padres sint»<\/h2><p class="tj-detalle">Ahí ves su código de recuperación una sola vez\./);
+  assert.deepEqual(juzgarPagina(r.cuerpo), []);
   assert.deepEqual(hogaresDe(r.cuerpo), [{ fila: 2, nombre: "Casa padres sint", estado: "Sin terminar" }]);
   assert.doesNotMatch(r.cuerpo, /Terminar de crear/, "while the Terminal makes it, nothing here starts a second one");
   assert.match(r.cuerpo, new RegExp(`<a class="k-boton is-filled" href="${RUTAS.hogares}">Volver a cargar</a></div></article>`), "the card reloads «Tus hogares»");
@@ -157,6 +161,7 @@ test("creating takes the free row, names this household first, lists only folder
 
   const terminar = await m.pedir("GET", RUTAS.hogares, { consulta: { terminar: "2" } });
   assert.match(terminar.cuerpo, /<h2 class="tj-titulo">Terminar de crear «Casa padres sint»<\/h2>/);
+  assert.deepEqual(juzgarPagina(terminar.cuerpo), []);
   assert.match(terminar.cuerpo, /<input type="hidden" name="fila" value="2">/);
   assert.doesNotMatch(terminar.cuerpo, /name="nombre"|Personas del libro compartido/, "finishing asks nothing again");
   await m.pedir("POST", RUTAS.hogaresCrear, { cuerpo: { fila: "2" } });

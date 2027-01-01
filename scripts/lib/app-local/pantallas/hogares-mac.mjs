@@ -53,7 +53,7 @@ function formularioDeCrear(m) {
   const contenido = `<p class="tj-detalle">Cada hogar guarda sus datos en su propio volumen cifrado, con su propio código de recuperación. Al seguir se abre la Terminal: ahí ves ese código una sola vez y lo tecleas para confirmar que lo guardaste.</p>`
     + (m.rechazo ? `<p class="hm-rechazo" role="alert">${esc(m.rechazo)}</p>` : "")
     + `<form method="post" action="${RUTAS.hogaresCrear}" class="hm-form">${nombres}${tipos}${libro}`
-    + `<div class="tj-acciones"><button class="k-boton is-filled" type="submit">${t ? "Seguir en la Terminal" : "Crear y seguir en la Terminal"}</button></div></form>`;
+    + `<div class="tj-acciones"><button class="k-boton is-filled" type="submit">${t ? "Abrir la Terminal" : "Crear y abrir la Terminal"}</button></div></form>`;
   if (t) return `<article class="tj-tarjeta hm-crear" id="crear"><h2 class="tj-titulo">Terminar de crear «${esc(t.nombre)}»</h2>${contenido}</article>`;
   // Making a household is rare: the form waits folded in the page's own accordion, and opens again with its refusal.
   return `<details class="hm-crear hm-elige" id="crear"${m.rechazo ? " open" : ""}><summary>Crear otro hogar</summary><div class="cuerpo">${contenido}</div></details>`;
@@ -62,7 +62,7 @@ function formularioDeCrear(m) {
 /** The households of this Mac and the way to make another, or why neither can be shown. */
 export function seccionDeLaMac(m) {
   if (!m.disponible) return `<article class="tj-tarjeta"><p class="hm-rechazo" role="alert">${esc(m.rechazo)}</p></article>`;
-  const curso = m.enCurso ? `<article class="tj-tarjeta hm-curso" role="status"><h2 class="tj-titulo">Sigue en la Terminal</h2><p class="tj-detalle">Ahí se crea «${esc(m.enCurso.nombre)}» y ves su código de recuperación una sola vez. Cuando la Terminal diga «Listo», vuelve a cargar esta página y elige «Abrir».</p>`
+  const curso = m.enCurso ? `<article class="tj-tarjeta hm-curso" role="status"><h2 class="tj-titulo">La Terminal crea «${esc(m.enCurso.nombre)}»</h2><p class="tj-detalle">Ahí ves su código de recuperación una sola vez. Cuando diga «Listo», vuelve a cargar esta página y elige «Abrir».</p>`
     + `<div class="tj-acciones"><a class="k-boton is-filled" href="${RUTAS.hogares}">Volver a cargar</a></div></article>` : "";
   const otros = m.hogares.filter((h) => !h.este);
   const lista = otros.length ? `<article class="tj-tarjeta"><h2 class="tj-titulo">También en esta Mac</h2><ul class="hm-hogares">${otros.map((h) => hogar(h, h.fila === m.enCurso?.fila)).join("")}</ul>`
