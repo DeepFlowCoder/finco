@@ -344,6 +344,10 @@ final class JourneyTests: XCTestCase {
         let unchecked = try await control.get("/probe")
         XCTAssertEqual(unchecked["probes"] as? Int, probes, "a refused read asks the Mac nothing")
         XCTAssertTrue(app.buttons["lock-pair-again"].exists, "a lock that could not open the pairing offers pairing again")
+        let note = app.staticTexts["lock-pair-again-note"]
+        XCTAssertTrue(note.exists, "and says before the tap what pairing again gives up")
+        XCTAssertEqual(note.label, "Volver a emparejar olvida el emparejamiento en este iPhone: necesitarás un código "
+                       + "nuevo de «Aparatos». No cierra la sesión en tu Mac.")
         keep("08b-keychain-refused-the-read")
         app.buttons["unlock-button"].tap()
         XCTAssertTrue(waitAsks(2, timeout: 30), "«Abrir con Face ID» asks again")
@@ -361,6 +365,7 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(waitAsks(1, timeout: 30))
         XCTAssertTrue(lockScreen.exists)
         XCTAssertFalse(app.buttons["lock-pair-again"].exists, "the lock Face ID is asked over does not offer it")
+        XCTAssertFalse(note.exists)
         XCTAssertTrue(matchFace(until: refused, timeout: 90), "the same refused read locks the app again")
         let pairAgain = app.buttons["lock-pair-again"]
         XCTAssertTrue(pairAgain.waitForExistence(timeout: 10))
