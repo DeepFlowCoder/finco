@@ -423,6 +423,9 @@ export function erroresDelJuez(errores) {
   return `<ul class="errores">${errores.map((x) => `<li title="${esc(x.cat)}">✗ ${esc(x.glosa)}</li>`).join("")}</ul>`;
 }
 
+/** The refusal page's way back, to the «portada» (`paginaRechazo`); a shared book's leads to its cards. */
+export const VOLVER_A_LA_PORTADA = `<a href="${RUTAS.portada}">volver a la portada</a>`;
+
 /** «finco» at the start of the bar: it leads to the «portada», or to the cards of a household that has only its cards. */
 const marcaDeCabeza = (soloTarjetas, aPortada = "a la portada") => `<a class="marca" href="${soloTarjetas ? RUTAS.tarjetas : RUTAS.portada}" title="${esc(soloTarjetas ? "a tus tarjetas" : aPortada)}">finco</a>`;
 const seccionesDeCabeza = (nav, sinDestino) => `<nav aria-label="Secciones"${sinDestino ? " data-sin-destino" : ""}>\n${nav}\n</nav>`;
@@ -474,14 +477,16 @@ const CEJA_DEL_LIBRO = `<p class="k-ceja">${esc(QUE_ES_EL_HOGAR.libro)}</p>`;
 /**
  * Any page, drawn by whichever route, with the bar `pagina({ soloTarjetas: true })` draws: no sections, and «finco» leads to
  * the cards. A shared book's household wears it on every page, «Tus hogares» and «Aparatos» included (`rutas/libro.mjs`), and
- * the kicker that names a household of finances names the book instead.
+ * the kicker that names a household of finances names the book instead, and a refusal leads back to the cards rather than
+ * the «portada».
  */
 export function conBarraDelLibro(html) {
   if (typeof html !== "string") return html;
   return html.replace(/<div class="cabeza">[\s\S]*?<div class="cabeza-fin">/, (barra) => barra
     .replace(/<a class="marca" href="[^"]*" title="[^"]*">finco<\/a>/, marcaDeCabeza(true))
     .replace(/<nav aria-label="Secciones"[^>]*>[\s\S]*?<\/nav>/, seccionesDeCabeza("", true)))
-    .replace(CEJA_DE_FINANZAS, CEJA_DEL_LIBRO);
+    .replace(CEJA_DE_FINANZAS, CEJA_DEL_LIBRO)
+    .replace(VOLVER_A_LA_PORTADA, `<a href="${RUTAS.tarjetas}">volver a tus tarjetas</a>`);
 }
 
 /**

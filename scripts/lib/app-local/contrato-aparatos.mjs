@@ -42,6 +42,7 @@ function erroresDeAparatosPagina(a) {
     || typeof p.login !== "string" || !["capitan", "lectura", "escritura"].includes(p.rol)
     || ![true, false, null].includes(p.enLaRed))) e.push("aparatos:personas-sin-forma");
   if (typeof a.cuentaPropia !== "string" && a.cuentaPropia !== null) e.push("aparatos:cuenta-propia-sin-forma");
+  if (a.sinAtajo !== undefined && a.sinAtajo !== true) e.push("aparatos:sin-atajo-sin-forma");
   if (!Array.isArray(a.dispositivos) || a.dispositivos.some((d) => !idDePersona(d?.persona) || typeof d.id !== "string"
     || !["navegador", "atajo"].includes(d.tipo) || typeof d.dispositivo !== "string" || !["viva", "caducada", "revocada"].includes(d.estado))) e.push("aparatos:dispositivos-sin-forma");
   const c = a.confirmar;

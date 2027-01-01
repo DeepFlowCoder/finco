@@ -17,13 +17,13 @@ const TIPO_LIBRO = "libro-compartido";
 const SIN_CFO = new Set([`GET ${RUTAS.cfo}`, `POST ${RUTAS.cfoModel}`, `POST ${RUTAS.semanaPreguntar}`, `POST ${RUTAS.tarjetasMensaje}`,
   `POST ${RUTAS.tarjetasPreparadoAbrir}`, `POST ${RUTAS.tarjetasPreparadoDescartar}`]);
 /**
- * The household's own routes, which both kinds keep: its people and phones («Aparatos» and the «Gasto» shortcut's pairing),
- * «Tus hogares», its version notes, «Ocultar montos», the cards' script and the app's icons. Every other route of the app is
- * a finance page or act.
+ * The household's own routes, which both kinds keep: its people and phones («Aparatos»), «Tus hogares», its version notes,
+ * «Ocultar montos», the cards' script and the app's icons. Every other route of the app is a finance page or act, the «Gasto»
+ * shortcut's pairing included: what the shortcut notes goes to `/anotar/linea`, which a book refuses.
  */
-const DEL_HOGAR = Object.freeze([RUTAS.atajoEmparejar, RUTAS.atajoConectar, RUTAS.novedades, RUTAS.montos, RUTAS.tarjetasJs,
-  RUTAS.manifiesto, RUTAS.icono32, RUTAS.icono180, RUTAS.icono192, RUTAS.icono512]);
-const esDelHogar = (ruta) => DEL_HOGAR.includes(ruta) || [RUTAS.aparatos, RUTAS.hogares].some((r) => ruta === r || ruta.startsWith(`${r}/`));
+const DEL_HOGAR = Object.freeze([RUTAS.novedades, RUTAS.montos, RUTAS.tarjetasJs, RUTAS.manifiesto, RUTAS.icono32, RUTAS.icono180, RUTAS.icono192, RUTAS.icono512]);
+const esDelHogar = (ruta) => ruta !== RUTAS.aparatosEmparejarAtajo
+  && (DEL_HOGAR.includes(ruta) || [RUTAS.aparatos, RUTAS.hogares].some((r) => ruta === r || ruta.startsWith(`${r}/`)));
 
 // Each refusal of the book, in the person's words, beside the class-level words of `GLOSAS_DEL_DESPACHO` (`comun.mjs`).
 const GLOSAS = Object.freeze({
@@ -267,8 +267,16 @@ export const esLibroCompartido = (ctx) => ctx.tipoDeHogar === TIPO_LIBRO;
 /** The page a household goes back to when there is no other: a shared book's cards, the board of any other household. */
 export const inicioDelHogar = (ctx) => (esLibroCompartido(ctx) ? RUTAS.tarjetas : RUTAS.tablero);
 
-/** Every page of a shared book's household wears the book's bar, whichever route drew it; any other household's goes as drawn. */
+/** The header in which every page says its household's kind to finco's Mac window, whose native menu cannot read the page. */
+const CABECERA_DEL_TIPO = "x-finco-hogar";
+
+/**
+ * Every page says its household's kind (`finanzas`, `libro-compartido` or `ilegible`) in `CABECERA_DEL_TIPO`, so the Mac
+ * window's Go menu follows the household (`scripts/ventana-mac/Destino.swift`), and a shared book's pages wear the book's bar,
+ * whichever route drew them; any other household's go as drawn. A redirect is no page: the window reads the page it leads to.
+ */
 export function conBarraDelHogar(r, ctx) {
-  if (!esLibroCompartido(ctx) || typeof r?.cuerpo !== "string" || !String(r.tipo ?? "").startsWith("text/html")) return r;
-  return { ...r, cuerpo: conBarraDelLibro(r.cuerpo) };
+  if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "").startsWith("text/html") || r.cabeceras?.location) return r;
+  const conTipo = { ...r, cabeceras: { ...r.cabeceras, [CABECERA_DEL_TIPO]: ctx.tipoDeHogar ?? "finanzas" } };
+  return esLibroCompartido(ctx) ? { ...conTipo, cuerpo: conBarraDelLibro(r.cuerpo) } : conTipo;
 }

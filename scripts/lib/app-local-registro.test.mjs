@@ -508,7 +508,7 @@ test("§REG-13 · la puesta a punto: la siguiente acción arriba, el filtro por 
     const a = app(dir);
     const todo = a("GET", RUTAS.registro);
     assert.equal(todo.codigo, 200, todo.cuerpo);
-    assert.equal(todo.cabeceras, undefined, "filtrar no toca cookies ni cabeceras");
+    assert.deepEqual(todo.cabeceras, { "x-finco-hogar": "finanzas" }, "filtering sets no cookie or header; the page only says its household kind");
     assert.match(todo.cuerpo, /<h2 id="pap-t">Poner al día<\/h2>/);
     // PP4: la cuenta que el tablero necesita hoy va primero; el corte pide su estado.
     const paso = todo.cuerpo.match(/<h3 id="pap-paso-t">Sigue<\/h3>[\s\S]*?<\/section>/)[0];

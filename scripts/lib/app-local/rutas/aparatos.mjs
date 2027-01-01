@@ -3,6 +3,7 @@ import { aparatos as acto } from "../../acciones/aparatos.mjs";
 import { activoDeIdentidad } from "../../identidad-instalable.mjs";
 import { atajoGasto } from "../../acciones/atajo-gasto.mjs";
 import { personas } from "../../acciones/personas.mjs";
+import { esLibroCompartido } from "./libro.mjs";
 import { base, dibujar, hueco } from "./comun.mjs";
 
 // «Aparatos» y la identidad de la app instalable. El despacho transporta: qué se ve, quién puede
@@ -14,7 +15,9 @@ const dirDeHogar = (ctx) => acto.dirDelHogar(ctx);
 const ahoraDe = (ctx) => (ctx.aparatos?.ahora ?? (() => new Date()))();
 
 async function pantalla(ctx, extra = {}) {
-  const aparatos = { ...(await acto.ver({ dir: dirDeHogar(ctx), deps: acto.depsDeAparatos(ctx) })), ...(extra.emparejamiento ? { emparejamiento: extra.emparejamiento } : {}), ...(extra.confirmar ? { confirmar: extra.confirmar } : {}) };
+  const aparatos = { ...(await acto.ver({ dir: dirDeHogar(ctx), deps: acto.depsDeAparatos(ctx) })), ...(extra.emparejamiento ? { emparejamiento: extra.emparejamiento } : {}), ...(extra.confirmar ? { confirmar: extra.confirmar } : {}),
+    // A shared book has no «Gasto» shortcut: what it notes goes to `/anotar/linea`, a finance route the book refuses (`rutas/libro.mjs`).
+    ...(esLibroCompartido(ctx) ? { sinAtajo: true } : {}) };
   return dibujar(base("aparatos", { aparatos, acuse: extra.acuse ?? null, huecos: extra.huecos ?? [] }), extra.codigo ?? 200);
 }
 

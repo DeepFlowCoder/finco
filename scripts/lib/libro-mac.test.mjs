@@ -1,6 +1,7 @@
 // A shared book's household in finco's Mac window: it opens on the book's cards, its sheets and acts are the phone's own
 // routes, simulated and saved by the book, and the finance pages a book does not have (the board, statements, accounts, the
-// plan, the CFO) are neither offered in the bar nor reachable. Every household is invented, in a temp folder
+// plan, the CFO, the «Gasto» shortcut) are neither offered in the bar, the native menu, «Aparatos» or a page's eyebrow nor
+// reachable. Every household is invented, in a temp folder
 // (tests/herramientas/libro-casa.mjs), and reached through the app's dispatch as the Mac window calls it; nothing here opens
 // `data/` or a real statement.
 import { test } from "node:test";
@@ -16,14 +17,15 @@ import { manejar, RUTAS_HTTP_APP } from "./app-local/app.mjs";
 import { RUTAS, RUTAS_RETIRADAS } from "./app-local/contrato.mjs";
 import { leerLibro } from "./libro-disco.mjs";
 import { leerPuntero } from "./hogar-unidad.mjs";
+import { destinosDeLaVentana, constanteDeLaVentana } from "../../tests/herramientas/ventana-mac/destinos.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url));
 
 /** The Mac window's dispatch for the household at `dir`, as the person chosen in «¿Quién eres?» (`<persona>:mac`). */
-function ventana(dir, rutaLibro, persona = "titular") {
+function ventana(dir, rutaLibro, persona = "titular", extra = {}) {
   const rutas = { db: rutaLibro, local: join(dir, "config/local.json"), store: join(dir, "data/reclasificaciones.json"), sesion: join(dir, "data/sesion.json"),
     etiquetas: join(dir, "data/etiquetas.json"), taxonomia: join(RAIZ, "taxonomy.json"), ocultarMontos: join(dir, "data/ocultar-montos") };
-  const ctx = { rutas, raiz: dir, hoy: "2026-12-15", ahora: new Date("2026-12-15T18:00:00Z"), apagar() { throw new Error("nothing here shuts the app down"); }, quien: `${persona}:mac` };
+  const ctx = { rutas, raiz: dir, hoy: "2026-12-15", ahora: new Date("2026-12-15T18:00:00Z"), apagar() { throw new Error("nothing here shuts the app down"); }, quien: `${persona}:mac`, ...extra };
   return (metodo, direccion, cuerpo = {}) => {
     // As a browser asks: the fragment stays in the window, the query goes to the app.
     const [ruta, q = ""] = direccion.split("#")[0].split("?");
@@ -78,12 +80,14 @@ test("in a shared book every finance page leads to the cards, every finance act 
   const huella = () => createHash("sha256").update(readFileSync(a.ctx.rutaLibro)).digest("hex");
   const antes = huella();
   // The book's own routes, the household's own (people and phones, «Tus hogares», version notes, «Ocultar montos», the icons,
-  // «Tus datos» on the page of «Tu registro») and shutting the app down are not finance: everything else the app answers is.
-  const delLibroODelHogar = (ruta) => /^\/(libro|aparatos|atajo|hogares)(\/|$)/.test(ruta)
+  // «Tus datos» on the page of «Tu registro») and shutting the app down are not finance: everything else the app answers is, the
+  // «Gasto» shortcut's pairing included.
+  const delLibroODelHogar = (ruta) => (ruta !== RUTAS.aparatosEmparejarAtajo && /^\/(libro|aparatos|hogares)(\/|$)/.test(ruta))
     || [RUTAS.tarjetas, RUTAS.tarjetasJs, RUTAS.novedades, RUTAS.montos, RUTAS.apagar, RUTAS.manifiesto, RUTAS.icono32, RUTAS.icono180, RUTAS.icono192, RUTAS.icono512].includes(ruta);
   const delCfo = [`GET ${RUTAS.cfo}`, `POST ${RUTAS.cfoModel}`, `POST ${RUTAS.semanaPreguntar}`, `POST ${RUTAS.tarjetasMensaje}`, `POST ${RUTAS.tarjetasPreparadoAbrir}`, `POST ${RUTAS.tarjetasPreparadoDescartar}`];
   const deFinanzas = RUTAS_HTTP_APP.filter((k) => !delLibroODelHogar(k.split(" ")[1]) && k !== `GET ${RUTAS.registro}`);
-  assert.ok(deFinanzas.length > 100 && deFinanzas.includes(`GET ${RUTAS.tablero}`) && deFinanzas.includes(`POST ${RUTAS.estadosRecibirGuardar}`));
+  assert.ok(deFinanzas.length > 100 && deFinanzas.includes(`GET ${RUTAS.tablero}`) && deFinanzas.includes(`POST ${RUTAS.estadosRecibirGuardar}`)
+    && [RUTAS.aparatosEmparejarAtajo, RUTAS.atajoEmparejar, RUTAS.atajoConectar].every((r) => deFinanzas.includes(`POST ${r}`)));
   for (const clave of deFinanzas) {
     const [metodo, ruta] = clave.split(" ");
     const r = await mac(metodo, ruta);
@@ -174,4 +178,56 @@ test("a household whose kind cannot be read refuses its finance pages instead of
   assert.equal(tablero.codigo, 500);
   assert.match(tablero.cuerpo, /no se pudo leer qué tipo de hogar es/);
   assert.notEqual((await mac("GET", RUTAS.hogares)).codigo, 500);
+});
+
+// What the native menu and a page say in a shared book: the window reads the household's kind from each page's header.
+const CABECERA = constanteDeLaVentana("cabeceraDelHogar").toLowerCase();
+const LIBRO = constanteDeLaVentana("libroCompartido");
+
+// «Aparatos» asks nothing of this Mac: its door is off and Tailscale does not answer.
+const SIN_PUERTA = Object.freeze({ puerta: async () => ({ estado: "apagada", programa: null }), cuentaPropia: async () => null });
+
+test("the native menu in a shared book opens the book's pages and «Aparatos», and every page says the household is a book", async () => {
+  const a = casaConGasto();
+  const mac = ventana(a.dir, a.ctx.rutaLibro, "titular", { aparatos: SIN_PUERTA });
+  const atajos = destinosDeLaVentana("destinosDelLibro");
+  assert.equal(atajos.length, 4);
+  // No page of the book links to «Aparatos», which pairs its phones: the menu leads there.
+  const soloEnElMenu = destinosDeLaVentana("sinEnlaceEnElLibro");
+  assert.deepEqual(soloEnElMenu.map(([, direccion]) => direccion), [RUTAS.aparatos]);
+  // Each page is titled as its menu item, in its tab or in its heading.
+  for (const [nombre, direccion] of [...atajos, ...soloEnElMenu]) {
+    const r = await mac("GET", direccion);
+    assert.equal(r.codigo, 200, direccion);
+    assert.ok([/<title>([^<]*)<\/title>/, /<h1>([^<]*)<\/h1>/].some((x) => x.exec(r.cuerpo)?.[1] === nombre), direccion);
+    assert.equal(r.cabeceras?.[CABECERA], LIBRO, direccion);
+  }
+  // A refusal is a page too; a redirect is not, and the page it leads to says the kind.
+  assert.equal((await mac("POST", RUTAS.estadosRecibirGuardar)).cabeceras?.[CABECERA], LIBRO);
+  assert.equal((await mac("GET", RUTAS.tablero)).cabeceras?.[CABECERA], undefined);
+  // Any other household says its own kind, so the menu goes back to the finance destinations.
+  const otro = casa();
+  const finanzas = ventana(otro, join(otro, "data/base_datos/ledger.sqlite"));
+  assert.equal((await finanzas("GET", RUTAS.hogares)).cabeceras?.[CABECERA], "finanzas");
+});
+
+test("in a shared book «Aparatos» offers no «Gasto» shortcut, and neither its pages nor its refusals name the finances it does not have", async () => {
+  const a = casaConGasto();
+  const mac = ventana(a.dir, a.ctx.rutaLibro, "titular", { aparatos: SIN_PUERTA });
+  const aparatos = await mac("GET", RUTAS.aparatos);
+  assert.equal(aparatos.codigo, 200, aparatos.cuerpo);
+  assert.match(aparatos.cuerpo, /Emparejar un aparato de Beto/, "«Aparatos» still pairs the household's phones");
+  assert.doesNotMatch(aparatos.cuerpo, /atajo «Gasto»/);
+  assert.doesNotMatch(aparatos.cuerpo, new RegExp(RUTAS.aparatosEmparejarAtajo));
+  // The shortcut's own pairing call is refused in the form it reads every answer in.
+  const atajo = await ventana(a.dir, a.ctx.rutaLibro, "titular", { via: "hogar", atajo: { llave: "llave" } })("POST", RUTAS.atajoEmparejar, { codigo: "abcdefgh" });
+  assert.equal(atajo.codigo, 404);
+  assert.equal(JSON.parse(atajo.cuerpo).motivo, "libro-sin-finanzas");
+  const paginas = [["«Aparatos»", aparatos], ["«Tus hogares»", await mac("GET", RUTAS.hogares)], ["«Novedades»", await mac("GET", RUTAS.novedades)],
+    ["a finance act's refusal", await mac("POST", RUTAS.estadosRecibirGuardar)], ["the CFO's refusal", await mac("GET", RUTAS.cfo)]];
+  for (const [nombre, r] of paginas) {
+    assert.doesNotMatch(r.cuerpo, /Finanzas del hogar|volver a la portada/, nombre);
+    assert.match(r.cuerpo, /<p class="k-ceja">Libro compartido<\/p>/, nombre);
+  }
+  for (const [nombre, r] of paginas.slice(3)) assert.match(r.cuerpo, new RegExp(`<a href="${RUTAS.tarjetas}">volver a tus tarjetas</a>`), nombre);
 });

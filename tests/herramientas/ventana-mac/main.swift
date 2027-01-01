@@ -107,6 +107,17 @@ func vivo(_ base: URL) async -> Bool {
     guard let i = items().first(where: { $0.title == titulo }), let a = i.action else { return false }
     return NSApp.sendAction(a, to: i.target, from: i)
 }
+/// The Go menu's ⌘1 to ⌘4, each as «title|key».
+@MainActor func menuIr() -> [String] { items().filter { ["1", "2", "3", "4"].contains($0.keyEquivalent) }.map { "\($0.title)|\($0.keyEquivalent)" } }
+/// The titles of the Go menu's items only a shared book shows (`Destino.sinEnlaceEnElLibro`) that are visible now.
+@MainActor func visiblesDelLibro() -> [String] {
+    items().filter { i in !i.isHidden && Destino.sinEnlaceEnElLibro.contains { $0.nombre == i.title } }.map(\.title)
+}
+/// The loaded page's path; "" while it loads.
+@MainActor func direccionCargada() -> String {
+    guard let u = v.web.url, !v.web.isLoading else { return "" }
+    return u.path
+}
 
 
 /// Un cuadro de la grabación: la ventana real (cacheDisplay, sin permiso de grabación de pantalla) con
@@ -937,6 +948,29 @@ Task { @MainActor in
         imprimirYSalir()
     case "sin-enlace":
         _ = await esperar(40) { !((registro["fallos"] as? [String]) ?? []).isEmpty }
+        imprimirYSalir()
+    case "libro":
+        // The Go menu follows the household's kind each page says (`Destino.cabeceraDelHogar`): a shared book's cards, sheets
+        // and «Tu registro» at ⌘1 to ⌘4 and its «Aparatos», each opening its own page, and the finance destinations again once a page
+        // says another kind.
+        registro["cargo"] = await cargada("Inicio")
+        registro["menuAntes"] = menuIr()
+        registro["delLibroAntes"] = visiblesDelLibro()
+        v.web.load(URLRequest(url: v.urlDe(Destino.destinosDelLibro[0].ruta)!))
+        registro["cargoLibro"] = await enRuta(Destino.destinosDelLibro[0].ruta)
+        registro["menuLibro"] = menuIr()
+        registro["delLibro"] = visiblesDelLibro()
+        var abiertas: [String] = []
+        for d in Array(Destino.destinosDelLibro.reversed()) + Destino.sinEnlaceEnElLibro {
+            _ = pulsar(d.nombre)
+            _ = await esperar { await direccionCargada() == d.ruta }
+            abiertas.append(direccionCargada())
+        }
+        registro["abiertas"] = abiertas
+        v.web.load(URLRequest(url: v.urlDe("/tablero")!))
+        registro["cargoTablero"] = await enRuta("/tablero")
+        registro["menuDespues"] = menuIr()
+        registro["delLibroDespues"] = visiblesDelLibro()
         imprimirYSalir()
     case "huella-lenta":
         // `servidor-huella.sh`: the household opens with a touch slower than the wait for the entry link, then finco serves.
