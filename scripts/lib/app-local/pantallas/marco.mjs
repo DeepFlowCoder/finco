@@ -90,21 +90,21 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
 .cabeza nav{display:flex;gap:var(--sp-1);flex:1;min-width:0}
 /* The household's name is an item of its own beside «finco». Without the name (the phone, a bare dispatch) nothing is
-   there for the layout. Beside the sections it gives way first («…»), never below a 44 px target, and a long one never
-   pushes the destinations over the controls. At 760 px and below the window's rules further down share the room out. */
+   there for the layout. It gives way («…») never below a 44 px target, and a long one never pushes the destinations over
+   the controls. In a browser's bar it gives way first; the window gives it the room first (below). */
 .cabeza:has(.hogar-cabeza) .marca{margin-right:var(--sp-1)}
 .cabeza a.hogar-cabeza{display:inline-block;flex:0 10 auto;margin-right:var(--sp-4);min-width:var(--ctl);min-height:var(--ctl);line-height:var(--ctl);padding:0 var(--sp-2);border-radius:var(--r-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);font-weight:600;color:var(--suave);text-decoration:none}
 .cabeza a.hogar-cabeza:hover{background:var(--papel);color:var(--tinta)}
-/* With the name and the sections in the row, the sections, the version and its button keep their width and the name alone
-   is cut short. Below 1440 px the sections drop their icons and the version its date, as every window's bar does from
-   1150 px down, so a 1280 or 1200 px window shows the name whole. At 760 px and below the sections are gone and the
-   window's rules further down share the row out. */
+/* With the name and the sections in the row, the sections keep their width, and in a browser's bar the version and its
+   button keep theirs too. Below 1440 px the sections drop their icons and the version its date, as every window's bar
+   does from 1150 px down, so a 1280 or 1200 px window shows the name whole. At 760 px and below the sections are gone
+   and the window's rules further down share the row out. */
 @media (min-width:761px){.cabeza:has(.hogar-cabeza) nav{flex:1 0 auto}.cabeza:has(.hogar-cabeza)>a.version,.cabeza:has(.hogar-cabeza)>a.actualizar{flex-shrink:0}}
 @media (max-width:1439px){.cabeza:has(.hogar-cabeza) .v-mas,.cabeza:has(.hogar-cabeza) a.destino svg{display:none}.cabeza a.hogar-cabeza{margin-right:var(--sp-2)}}
 /* In the window the name counts 44 px in a wrapping row's line breaks, as the version and the control do (zero basis,
-   below), so a long name never breaks the bar's first line; it takes its whole width once they have theirs. */
-html[data-ventana] .cabeza>a.hogar-cabeza{flex:1 1 0;max-width:max-content}
-html[data-ventana] .cabeza:has(>a.hogar-cabeza)>a.version,html[data-ventana] .cabeza:has(>a.hogar-cabeza)>a.actualizar{flex-grow:1000}
+   below), so a long name never breaks the bar's first line. It takes the room first, up to its whole width, and the
+   version and the control give way («…»): the room the sections' icons leave below 1440 px is the name's. */
+html[data-ventana] .cabeza>a.hogar-cabeza{flex:1000 1 0;max-width:max-content}
 .cabeza a.destino{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:var(--ctl);padding:0 var(--sp-3);border-radius:var(--r-2);text-decoration:none;color:var(--suave);font-weight:600;font-size:var(--t-sm);white-space:nowrap}
 .cabeza a.destino svg{width:17px;height:17px;flex:none}
 .cabeza a.destino:hover{background:var(--papel);color:var(--tinta)}
@@ -185,7 +185,6 @@ html[data-ventana] .cabeza a.version{display:inline-flex}
 @media (max-width:480px){
 html[data-ventana] .cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}
 html[data-ventana] .cabeza:has(>a.actualizar)::after{content:"";order:2;flex-basis:100%}
-html[data-ventana] .cabeza>a.hogar-cabeza{flex:1000 1 0;max-width:max-content}
 html[data-ventana] .cabeza>a.version{order:3;flex:1 1 0;max-width:max-content}
 html[data-ventana] .cabeza>a.actualizar{order:3;flex:1000 1 0;max-width:max-content;min-width:var(--ctl);margin-left:var(--sp-2)}
 :root[data-ventana]:has(.cabeza>a.actualizar){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 1px + env(safe-area-inset-top))}
