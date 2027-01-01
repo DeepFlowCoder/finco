@@ -89,16 +89,18 @@ body{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 :root:has(.cabeza .cara){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 2px + env(safe-area-inset-top))}
 .cabeza .marca{min-width:var(--ctl);font-family:var(--t-display);font-weight:700;font-size:var(--t-md);margin-right:var(--sp-4);color:var(--tinta);text-decoration:none;display:inline-flex;align-items:center;min-height:var(--ctl);white-space:nowrap}
 .cabeza nav{display:flex;gap:var(--sp-1);flex:1;min-width:0}
-/* The household's name stands beside «finco» as ONE item of the bar, so the grids below that count the bar's items still
-   count four. Without the name (the phone, a bare dispatch) the box is not there for the layout at all. The name gives way
-   first («…»), never below a 44 px target, and a long one never pushes the destinations over the controls. */
+/* The household's name is an item of its own beside «finco», so the window's grids at 760 px and below give it a column
+   of its own. Without the name (the phone, a bare dispatch) nothing is there for the layout. The name gives way first
+   («…»), never below a 44 px target, and a long one never pushes the destinations over the controls. */
 .cabeza:has(.hogar-cabeza) .marca{margin-right:var(--sp-1)}
-.cabeza a.hogar-cabeza{display:inline-block;flex:0 10 auto;margin-right:var(--sp-4);min-width:var(--ctl);max-width:12em;min-height:var(--ctl);line-height:var(--ctl);padding:0 var(--sp-2);border-radius:var(--r-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);font-weight:600;color:var(--suave);text-decoration:none}
+.cabeza a.hogar-cabeza{display:inline-block;flex:0 10 auto;margin-right:var(--sp-4);min-width:var(--ctl);min-height:var(--ctl);line-height:var(--ctl);padding:0 var(--sp-2);border-radius:var(--r-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--t-xs);font-weight:600;color:var(--suave);text-decoration:none}
 .cabeza a.hogar-cabeza:hover{background:var(--papel);color:var(--tinta)}
-/* With the name, the sections, the version and its button keep their width and the name alone is cut short. It costs the
-   version's date below 1440px, as every bar drops it below 1150px, so a 1280px window still fits. */
-.cabeza:has(.hogar-cabeza) nav{flex:1 0 auto}.cabeza:has(.hogar-cabeza)>a.version,.cabeza:has(.hogar-cabeza)>a.actualizar{flex-shrink:0}
-@media (max-width:1439px){.cabeza:has(.hogar-cabeza) .v-mas{display:none}.cabeza a.hogar-cabeza{margin-right:var(--sp-2)}}
+/* With the name and the sections in the row, the sections, the version and its button keep their width and the name alone
+   is cut short. Below 1440 px the sections drop their icons and the version its date, as every window's bar does from
+   1000 and 1150 px down, so a 1280 or 1200 px window shows the name whole. At 760 px and below the sections are gone and
+   the version and the button give way as they do without the name. */
+@media (min-width:761px){.cabeza:has(.hogar-cabeza) nav{flex:1 0 auto}.cabeza:has(.hogar-cabeza)>a.version,.cabeza:has(.hogar-cabeza)>a.actualizar{flex-shrink:0}}
+@media (max-width:1439px){.cabeza:has(.hogar-cabeza) .v-mas,.cabeza:has(.hogar-cabeza) a.destino svg{display:none}.cabeza a.hogar-cabeza{margin-right:var(--sp-2)}}
 .cabeza a.destino{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:var(--ctl);padding:0 var(--sp-3);border-radius:var(--r-2);text-decoration:none;color:var(--suave);font-weight:600;font-size:var(--t-sm);white-space:nowrap}
 .cabeza a.destino svg{width:17px;height:17px;flex:none}
 .cabeza a.destino:hover{background:var(--papel);color:var(--tinta)}
@@ -177,6 +179,7 @@ html[data-ventana] .cabeza a.version{display:inline-flex}
 @media (max-width:480px){
 html[data-ventana] .cabeza{flex-wrap:wrap;row-gap:0;padding-bottom:var(--sp-1)}
 html[data-ventana] .cabeza:has(>a.actualizar){display:grid;grid-template-columns:auto minmax(var(--ctl),max-content) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
+html[data-ventana] .cabeza:has(>a.actualizar):has(>a.hogar-cabeza){grid-template-columns:auto repeat(2,minmax(var(--ctl),max-content)) minmax(0,1fr) auto}
 html[data-ventana] .cabeza>a.actualizar{grid-row:2;grid-column:1/-1;justify-self:start;max-width:100%;margin-left:0}
 html[data-ventana] .cabeza .cara{grid-column:1/-1}
 :root[data-ventana]:has(.cabeza>a.actualizar){--alto-cabeza:calc(2*var(--ctl) + var(--sp-1) + 1px + env(safe-area-inset-top))}
@@ -185,10 +188,11 @@ html[data-ventana] .cabeza .cara{grid-column:1/-1}
 /* From 481 to 760 px the identity row makes the bar a wrapping row, where a long version such as «⊘ editado sin versión»
    beside the control and «apagar la app» would break the first row onto a line --alto-cabeza does not count (up to about
    520 px in Helvetica's widths, 575 px in the wide fallback font). A grid keeps the first row on one line: the version
-   and the control give way («…»), neither below a control's 44 px. Above 760 px the first row fits: up to 1000 px the
-   sections leave it for a line of their own (above). */
+   and the control give way («…»), as does the household's name, none below a control's 44 px. Above 760 px the first
+   row fits: up to 1000 px the sections leave it for a line of their own (above). */
 @media (min-width:481px) and (max-width:760px){
 html[data-ventana] .cabeza:has(>a.actualizar):has(.cara){display:grid;grid-template-columns:auto repeat(2,minmax(var(--ctl),max-content)) minmax(0,1fr) auto;grid-auto-rows:minmax(var(--ctl),auto)}
+html[data-ventana] .cabeza:has(>a.actualizar):has(.cara):has(>a.hogar-cabeza){grid-template-columns:auto repeat(3,minmax(var(--ctl),max-content)) minmax(0,1fr) auto}
 html[data-ventana] .cabeza .cara{grid-column:1/-1}
 }
 /* THE HOUSEHOLD'S FACE (P3, SPEC-app-local§hogar H13): «Estás como: <nombre> · Novedades · Salir». Only the --hogar
@@ -527,10 +531,11 @@ export function conHogarEnCabeza(html, nombre) {
 }
 
 /**
- * Lo que la barra dice de la versión instalada: «v1.0.2 · instalada el 20 nov», o POR QUÉ no se sabe
- * («⊘ versión sin registro», jamás una versión adivinada). Siempre lleva a «Novedades». `i` =
- * `{estado, version, desde}` de `acciones/novedades.mjs` (`instalada`). Tres capas, medidas en la barra:
- * el núcleo siempre; `.v-ancho` (la palabra de un ⊘) fuera del teléfono; `.v-mas` desde 1150 px.
+ * What the bar says of the installed version: «v1.0.2 · instalada el 20 nov», or WHY it is not known
+ * («⊘ versión sin registro», never a guessed version). It always leads to «Novedades». `i` =
+ * `{estado, version, desde}` from `acciones/novedades.mjs` (`instalada`). Three layers, measured in the bar:
+ * the core always; `.v-ancho` (the word after a ⊘) off the phone; `.v-mas` from 1150 px, or from 1440 px when
+ * the household's name stands in the bar.
  */
 export function versionDeCabeza(i) {
   const [nucleo, ancho, mas] = i?.estado === "instalada" && i.version ? [esc(i.version), "", ` · instalada el ${esc(fechaCorta(i.desde))}`]
