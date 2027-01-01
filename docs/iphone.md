@@ -1,10 +1,11 @@
 # finco's iPhone app
 
-The iPhone app opens the pages of the household that finco serves from the Mac, behind Face ID. It is a native shell
-around the phone door (`onboarding-formulario.mjs --hogar`, the door that `ops/hogar.sh` and «Aparatos» turn on): the
-pages are the door's own, and the app adds pairing, a session kept in the Keychain, the Face ID rules and native screens
-for a Mac that does not answer and for a session that ended. The door, its session judge, its routes and its sessions do
-not change for it: to the door the app is one more browser, listed in «Aparatos» and revoked there.
+The iPhone app asks Face ID on the iPhone, then opens the household's pages that finco serves from the Mac; the Mac only
+serves those pages and asks no Face ID. It is a native shell around the phone door (`onboarding-formulario.mjs --hogar`,
+the door that `ops/hogar.sh` and «Aparatos» turn on): the pages are the door's own, and the app adds pairing, a session
+kept in the Keychain, the Face ID rules and native screens for a Mac that does not answer and for a session that ended.
+The door, its session judge, its routes and its sessions do not change for it: to the door the app is one more browser,
+listed in «Aparatos» and revoked there.
 
 - Code: `ios/`, a SwiftUI app for iOS 18 or later, bundle id `io.github.deepflowcoder.finco`, iPhone only. The pure
   logic (pairing, links, the session probe, the outage rules, the away clock) is the `FincoCore` Swift package in
