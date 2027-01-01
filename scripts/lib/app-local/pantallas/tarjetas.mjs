@@ -217,6 +217,8 @@ export function paginaHogares(estado) {
 // and the actions in a row that wraps, the filled one last. A card sets 44 px targets for every control.
 // The clip's panel opens above its own `<details>` box, so the clip undoes the base sheet's accordion rules for every
 // details and summary: their `overflow:hidden` cut the whole panel away, and the summary's padding and +/− marker hid the icon.
+// A mark drops the base sheet's button margin (8 px above, 12 px below), which stood a card's two marks far apart, and its
+// narrower padding keeps both, unpressed, on one row at 390 px even in the wide fallback font (DejaVu Sans).
 // The page's one script, same-origin and deferred; the shared book's page loads the same file rather than a fourth `src=`.
 export const SCRIPT_DE_TARJETAS = `<script src="${RUTAS.tarjetasJs}" defer></script>`;
 
@@ -234,7 +236,7 @@ export const CSS_TARJETAS = `.tj{display:grid;gap:var(--sp-3)}.tj-persona{margin
 .tj-llevas{list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-1);font-size:var(--t-sm);color:var(--t-suave)}.tj-llevas span{color:var(--t-acento-texto);font-weight:600}
 .tj-avance .k-action{justify-self:start;font-size:var(--t-sm)}
 .tj-marcas{display:flex;flex-wrap:wrap;gap:var(--sp-2)}.tj-marcas form{margin:0}
-.tj-marca{min-height:var(--ctl);padding:0 var(--sp-3);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit;cursor:pointer}
+.tj-marca{min-height:var(--ctl);margin:0;padding:0 var(--sp-2);border:1px solid var(--t-linea);border-radius:var(--r-2);background:var(--t-sup);color:var(--t-tinta);font:inherit;cursor:pointer}
 .tj-marca[aria-pressed="true"]{background:var(--t-acento-suave);color:var(--t-acento-texto);border-color:var(--t-acento-texto);font-weight:600}
 .tj-otras summary{min-height:var(--ctl);display:flex;align-items:center;cursor:pointer;color:var(--t-acento-texto);font-weight:600}
 .tj-categorias{display:flex;flex-wrap:wrap;gap:var(--sp-2)}.tj-categorias form{margin:0}
