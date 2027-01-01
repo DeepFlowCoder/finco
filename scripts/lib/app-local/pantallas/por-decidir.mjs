@@ -8,6 +8,7 @@ import { esc } from "../../pagina-local.mjs";
 import { RUTAS } from "../contrato.mjs";
 import { pesos } from "../../pesos.mjs";
 import { oculto, categoria, fecha, anclaDePago } from "./marco.mjs";
+import { MAX_CONCEPTO } from "../../puente-contrato.mjs";
 
 const campos = (o) => Object.entries(o).map(([k, v]) => oculto(k, v)).join("");
 
@@ -29,6 +30,15 @@ export const accion = (a, tarjeta, llena, desde = null) => {
   // A line the message box could not save whole: its buttons are the routes of «Escríbelo en una línea», answering back on the cards.
   if (a.tipo === "linea") {
     return `<form class="pd-acto" method="post" action="${a.ruta}">${campos(a.campos)}${oculto("desde", "tarjetas")}`
+      + `<button class="k-boton${relleno(llena && principal)}" type="submit">${esc(a.texto)}</button></form>`;
+  }
+  // «Mandar al hogar de tus padres»: the concept to confirm, prefilled with the category's name, and for «Lo hizo mi hermano»
+  // which sibling it goes to; no sibling is preselected.
+  if (a.tipo === "puente") {
+    const para = a.hermanos ? `<label class="pd-campo">Le toca a <select name="para" required><option value="">Elige</option>`
+      + `${a.hermanos.map((h) => `<option value="${esc(h.id)}">${esc(h.nombre)}</option>`).join("")}</select></label>` : "";
+    return `<form class="pd-acto pd-puente" method="post" action="${a.ruta}">${campos(a.campos)}`
+      + `<label class="pd-campo">Qué fue <input type="text" name="concepto" value="${esc(a.concepto)}" maxlength="${MAX_CONCEPTO}" required autocomplete="off"></label>${para}`
       + `<button class="k-boton${relleno(llena && principal)}" type="submit">${esc(a.texto)}</button></form>`;
   }
   // «Subir el PDF» on a card that asks for a statement: the same reception as the clip, answering back on the cards.
@@ -109,4 +119,6 @@ html:not([data-ventana]) .pd-bloque:not(:has(.pd-tarjeta:not([data-solo-ventana]
 .pd-hecha .pd-que h3,.pd-hecha .pd-monto,.pd-hecha .pd-cuando{color:var(--t-suave)}
 .pd-tarjeta button.k-action{border:0;background:none;padding:0 var(--sp-1);min-width:0;font-weight:400;font-size:inherit;color:var(--t-acento-texto);text-decoration:underline;cursor:pointer}
 .pd-tag-hecho{font-size:var(--t-xs);font-weight:600;padding:2px var(--sp-2);border-radius:var(--r-2);background:var(--t-acento-suave);color:var(--t-acento-texto);white-space:nowrap}
+.pd-puente{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2)}.pd-campo{display:grid;gap:2px;font-size:var(--t-sm);color:var(--t-suave)}
+.pd-campo input,.pd-campo select{font:inherit;color:var(--t-tinta);min-width:12rem}
 .pd-lista,.pd-efecto{margin:0;padding-left:var(--sp-4)}.pd-segundo{display:flex;gap:var(--sp-2);align-items:flex-start;margin-block:var(--sp-2)}`;

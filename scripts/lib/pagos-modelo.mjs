@@ -48,6 +48,7 @@ import {
 import { normalizarEtiqueta } from "./identidad-entidad.mjs";
 import { glosaDeMotivo, conGlosa, sinDato, medido, declarado, derivado, supuestoCalculado } from "./pagos-modelo-celdas.mjs";
 import { modoAhorroDe } from "./pagos-modelo-ahorro.mjs";
+import { reembolsosDelPuente, porPagarDelPuente } from "./pagos-puente.mjs";
 
 /** Los meses de la tendencia de una ficha. Un trimestre no muestra dirección; un año ya es otra vista. */
 export const MESES_TENDENCIA = 6;
@@ -455,7 +456,8 @@ export function construirModeloPagos(insumos = {}, { hoy, ventanaDias = 7 } = {}
   // ── reembolsos: SIN la entidad de §reembolsos no hay número de lo que falta cobrar. El agregado
   // del ledger (`ingreso.reembolso`) mide lo YA cobrado, no lo pendiente: no se usa (hoja de ruta
   // del asesor, §4). Hasta que la entidad exista, se DICE `sin-entidad`.
-  const reembolsos = {
+  // With the bridge to the parents' shared book (FC-Entry 153), «Por cobrar» is what each sibling owes there.
+  const reembolsos = reembolsosDelPuente(insumos.puente) ?? {
     estado: "sin-entidad",
     recuperable: sinDato("sin-entidad"),
     n: null,
@@ -488,7 +490,7 @@ export function construirModeloPagos(insumos = {}, { hoy, ventanaDias = 7 } = {}
   });
 
   // ── capa 2: la agenda ──
-  const agenda = agendaDe({ hoy, ventanaDias, tarjetas, eventos, gastosFijos, prestamos, plan, fichaPor, estados, celdaDeCorte, seguros, estadosSeguro });
+  const agenda = agendaDe({ hoy, ventanaDias, tarjetas, eventos, gastosFijos, prestamos, plan, fichaPor, estados, celdaDeCorte, seguros, estadosSeguro, familiares: porPagarDelPuente(insumos.puente) });
 
   // ── capa 4: el plan ──
   const planM = planDe({ hoy, tarjetas, prestamos, estados, decl, rComp, fichas, ordenAv: ordenSim, cap });
@@ -697,7 +699,7 @@ function fechaDeNecesario(g, hoy) {
 }
 
 /** Capa 2: lo que vence en los próximos `ventanaDias` días, por FECHA (un hecho del calendario, no una estrategia). */
-function agendaDe({ hoy, ventanaDias, tarjetas, eventos, gastosFijos, prestamos, plan, fichaPor, estados, celdaDeCorte, seguros = [], estadosSeguro = [] }) {
+function agendaDe({ hoy, ventanaDias, tarjetas, eventos, gastosFijos, prestamos, plan, fichaPor, estados, celdaDeCorte, seguros = [], estadosSeguro = [], familiares = [] }) {
   const vigentePor = new Map(plan.ok ? plan.cortes.filter((c) => c.vigente && c.entidad === "tarjeta").map((c) => [c.etiqueta, c]) : []);
   const out = [];
   let proximo = null;
@@ -750,6 +752,7 @@ function agendaDe({ hoy, ventanaDias, tarjetas, eventos, gastosFijos, prestamos,
     ...gastosFijos.filter((g) => fechaDeNecesario(g, hoy) == null).map((g) => ({ entidad: "gasto_fijo", etiqueta: g.etiqueta, motivo: "gasto-fijo-sin-dia" })),
     // Una póliza que no se puede fechar (`seguro-sin-vigencia`…): nombrada acá, NO en el alcance.
     ...rPrimas.sin_fecha,
+    ...familiares,
   ].map((d) => ({ ...d, glosa: glosaDeMotivo(d.motivo) }));
   return {
     ventana_dias: ventanaDias,

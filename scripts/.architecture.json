@@ -22,6 +22,10 @@
     {
       "name": "GitHub releases",
       "about": "Published packages and notes for user-requested version checks."
+    },
+    {
+      "name": "Parents' shared book",
+      "about": "Another finco installation on the same Mac, holding the shared book of the administrator's parents; reached only through its own command."
     }
   ],
   "links": [
@@ -44,6 +48,11 @@
       "from": "Operations",
       "to": "Finance core",
       "why": "runs Node commands that call the shared model"
+    },
+    {
+      "from": "Finance core",
+      "to": "Parents' shared book",
+      "why": "asks it, through its own command, for the book's state and to note an expense or a sibling's payment"
     }
   ],
   "machines": [

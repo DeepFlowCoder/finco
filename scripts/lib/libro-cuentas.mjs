@@ -29,6 +29,9 @@ export function repartir(centavos, partes, pagadorId) {
   return cuotas;
 }
 
+/** What each person of an expense's split owes of it, in BigInt cents: the same split the balances use. */
+export const cuotasDe = (g) => repartir(g.centavos, g.partes, g.pagador_id);
+
 /**
  * Positive = the others owe that person; negative = they owe. Anotado expenses and dicho or confirmado payments count;
  * en duda, retirado and no-lo-ve never do.

@@ -181,7 +181,9 @@ test("H8: todas las rutas reservadas conservan su clase, incluidos simulación y
     // FC-Entry 115: asking the CFO sends totals to Anthropic; from the phone only whoever administers asks (cfo_telefono = capitan of FINC-369).
     "POST /semana/preguntar",
     // FIC-83: desde su teléfono el capitán sólo manda el PDF a la bandeja; la pareja no lo recibe (FC-Entry 047 D2).
-    "POST /estados/recibir"];
+    "POST /estados/recibir",
+    // FC-Entry 153: the bridge to the parents' shared book is only for whoever administers this household and that book.
+    "POST /tarjetas/puente/mandar", "POST /tarjetas/puente/pago", "POST /tarjetas/puente/no-es-pago", "POST /tarjetas/puente/parte"];
   for (const [clase, esperadas] of [["solo-mac", mac], ["solo-capitan", capitan]]) {
     assert.deepEqual(Object.keys(CLASES_POR_RUTA).filter((k) => CLASES_POR_RUTA[k] === clase).sort(), esperadas.sort());
   }

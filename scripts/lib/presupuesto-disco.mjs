@@ -32,6 +32,8 @@ import { validarLocal, localVacio, RUTA_LOCAL } from "./categorizacion-local.mjs
 import { normalizarStore, ponerOverride } from "./reclasificacion.mjs";
 import { composicionPorMes } from "./presupuesto-modelo.mjs";
 import { rutaHogar } from "./hogar-unidad.mjs";
+import { leerPuente } from "./puente-disco.mjs";
+import { conParteDelPuente, storeConPagosDelPuente } from "./puente-modelo.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** La taxonomía es CÓDIGO: la del árbol que corre, nunca la de `data/`. */
@@ -88,8 +90,10 @@ export function leerCategorizacion({ raiz = null, taxonomyPath = RUTA_TAXONOMIA,
  * LA composición viva del ledger (la MISMA de `categorizar` y de la app local) con los archivos ya
  * leídos. Devuelve el resultado de `categorizarLedger` y las filas enteras (EN MEMORIA: llevan
  * descripciones reales).
+ * With the bridge to the parents' shared book (FC-Entry 153) a linked row counts the administrator's share and a confirmed
+ * sibling payment is not income; `conPuente: false` keeps the bank's amounts (the accountant's package).
  */
-export function componerLedger(db, { tax, local, store, hoy, anotaciones = null }) {
+export function componerLedger(db, { tax, local, store, hoy, anotaciones = null, conPuente = true }) {
   // Toda la foto provisional: lo posterior al último corte de cada tarjeta, sin importar el mes.
   const casado = casadoDisponible(db) ? leerCasado(db, { registro: anotaciones ?? undefined, hoy }) : null;
   const actividad = casado ? actividadDelCasado(casado) : leerActividadProvisional(db);
@@ -110,12 +114,14 @@ export function componerLedger(db, { tax, local, store, hoy, anotaciones = null 
     if (o.anotacion.categoria && !normalizarStore(storeCompuesto).overrides.some((x) => x.linea_hash === principal.fila.linea_hash))
       storeCompuesto = ponerOverride(storeCompuesto, { linea_hash: principal.fila.linea_hash, categoria: o.anotacion.categoria, fecha: o.anotacion.fecha });
   }
+  const puente = conPuente ? leerPuente(db) : null;
+  if (puente) storeCompuesto = storeConPagosDelPuente(storeCompuesto, puente);
   const { comp, filas } = componer(armarInsumos({ tax, local, store: storeCompuesto, ledger, hoy }));
   const bancarias = filas.map((f) => {
     const a = porFila.get(f.id);
     return a ? { ...f, anotacion_confirmada: a } : f;
   });
-  return { comp, filas: [...bancarias, ...anotadas], casado };
+  return { comp, filas: [...(puente ? conParteDelPuente(bancarias, puente) : bancarias), ...anotadas], casado };
 }
 
 /**
@@ -125,10 +131,10 @@ export function componerLedger(db, { tax, local, store, hoy, anotaciones = null 
  * Quien sólo necesita el agregado usa `gastoPorMesDelLedger`, que no deja salir descripciones.
  * @returns {{ok:true, porMes:object, filas:object[], tax:object, cobertura:{pct:number, sin_categoria:number}} | {ok:false, motivo, ruta}}
  */
-export function composicionDelLedger(db, { raiz = null, hoy, anotaciones = null, ...rutas } = {}) {
+export function composicionDelLedger(db, { raiz = null, hoy, anotaciones = null, conPuente = true, ...rutas } = {}) {
   const cat = leerCategorizacion({ raiz, ...rutas });
   if (!cat.ok) return cat;
-  const { comp, filas } = componerLedger(db, { ...cat, hoy, anotaciones });
+  const { comp, filas } = componerLedger(db, { ...cat, hoy, anotaciones, conPuente });
   const { porMes } = composicionPorMes({ filas, tax: cat.tax });
   return { ok: true, porMes, filas, tax: cat.tax, cobertura: { pct: comp.cobertura, sin_categoria: comp.sinCategoria } };
 }

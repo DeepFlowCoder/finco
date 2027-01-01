@@ -79,6 +79,10 @@
     {
       "name": "GitHub Pages",
       "about": "Hosts the public site outside the local application."
+    },
+    {
+      "name": "Parents' shared book",
+      "about": "Another finco installation on the same Mac, holding the shared book of the administrator's parents; reached only through its own command."
     }
   ],
   "links": [
@@ -146,6 +150,11 @@
       "from": "Claude Desktop",
       "to": "Runtime",
       "why": "calls the optional local advisor tools"
+    },
+    {
+      "from": "Runtime",
+      "to": "Parents' shared book",
+      "why": "asks it, through its own command, for the book's state and to note an expense or a sibling's payment"
     }
   ]
 }

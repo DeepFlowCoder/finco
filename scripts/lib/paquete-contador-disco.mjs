@@ -40,7 +40,8 @@ const tablaExiste = (db, nombre) => db.prepare("SELECT 1 FROM sqlite_master WHER
  * category files; without it, the household's defaults under `raiz`.
  */
 function leerDelLibro(db, { raiz, dbVivo, hoy, categorizacion = {} }) {
-  const comp = composicionDelLedger(db, { raiz, hoy, anotaciones: anotacionesDelLibro(dbVivo), ...categorizacion });
+  // The accountant gets what the bank moved, not the administrator's share in the parents' book.
+  const comp = composicionDelLedger(db, { raiz, hoy, anotaciones: anotacionesDelLibro(dbVivo), conPuente: false, ...categorizacion });
   if (!comp.ok) throw falloDatos("contador-categorias", "No pude leer tus categorías, así que no sé qué movimiento va en cada sección. No armé el paquete.");
   const titularDeEstado = new Map();
   if (tablaExiste(db, "terminacion_de_estado")) {

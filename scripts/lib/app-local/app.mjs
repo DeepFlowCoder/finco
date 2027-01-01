@@ -46,6 +46,7 @@ import { RUTEO_TARJETAS } from "./rutas/tarjetas.mjs";
 import { RUTEO_LIBRO, despacharLibro, conBarraDelHogar, esLibroCompartido, inicioDelHogar } from "./rutas/libro.mjs";
 import { tipoDelHogar } from "../acciones/libro.mjs";
 import { RUTEO_PREPARADOS } from "./rutas/preparados.mjs";
+import { RUTEO_PUENTE } from "./rutas/puente.mjs";
 import { RUTEO_PAGOS } from "./rutas/pagos.mjs";
 import { RUTEO_REGISTRO } from "./rutas/registro.mjs";
 import { RUTEO_INGRESO } from "./rutas/ingreso.mjs";
@@ -98,6 +99,7 @@ const RUTEO = Object.freeze({
   ...RUTEO_TARJETAS,
   ...RUTEO_LIBRO,
   ...RUTEO_PREPARADOS,
+  ...RUTEO_PUENTE,
   ...RUTEO_PAGOS,
   ...RUTEO_REGISTRO,
   ...RUTEO_INGRESO,

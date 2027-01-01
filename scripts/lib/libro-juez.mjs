@@ -22,8 +22,9 @@ const fechaValida = (f) => {
 const no = (motivo) => ({ ok: false, motivo });
 
 /**
- * @typedef {{ persona: string, via: string }} Actor  who acts and the channel the transport verified («mac» or another)
- * @typedef {{ tipo: string, listaHogar: {persona:string, login:string, rol:string}[], revision: number, personas: any[], gastos: any[], pagos: any[], plantillas: any[] }} Estado
+ * @typedef {{ persona: string, via: string }} Actor  who acts and the channel the transport verified («mac», «app» or «puente»)
+ * @typedef {{ tipo: string, listaHogar: {persona:string, login:string, rol:string}[], revision: number, personas: any[], gastos: any[], pagos: any[], plantillas: any[], envios?: {envio:string, acto:string, objeto_id:number}[] }} Estado
+ *   `envios` are the one-use numbers the bridge's acts already wrote, read from the history.
  */
 
 /**
@@ -103,7 +104,7 @@ export function juzgar(e, actor, acto) {
     const identidad = identidadDe(miembro);
     const suya = e.personas.find((p) => p.persona_hogar === identidad);
     const cuenta = firmaDeCuenta(identidad);
-    actual = { persona: actor.persona, via: actor.via, rol: miembro.rol, identidad, autor: suya ? firmaDePersona(suya) : cuenta, firmas: suya ? [firmaDePersona(suya), cuenta] : [cuenta] };
+    actual = { persona: actor.persona, via: actor.via, rol: miembro.rol, identidad, autor: suya ? firmaDePersona(suya) : cuenta, firmas: suya ? [firmaDePersona(suya), cuenta] : [cuenta], personaLibro: suya?.id ?? null };
   }
   const r = decidir(e, actual, acto);
   if (!r.ok) return r;
@@ -114,10 +115,17 @@ export function juzgar(e, actor, acto) {
   return { ...r, token };
 }
 
-function decidir(e, actor, a) {
+/** `delPuente` is set only when a bridge act hands one of the acts below its own rules (`actoDelPuente`). */
+function decidir(e, actor, a, delPuente = false) {
   if (e.tipo !== TIPO_LIBRO) return no("hogar-sin-libro");
   if (!actor) return no("sin-acceso");
   if (!ESCRIBEN.includes(actor.rol)) return no("rol-sin-permiso");
+  if (!delPuente) {
+    // The bridge from the administrator's own household speaks only its two acts, and nothing else speaks them.
+    const puente = a.acto.startsWith("puente-");
+    if (puente !== (actor.via === "puente")) return no(puente ? "solo-el-puente" : "acto-desconocido");
+    if (puente) return actoDelPuente(e, actor, a);
+  }
   const con = (escrituras, objeto, objeto_id, detalle = {}) => ({ ok: true, escrituras, historial: { acto: a.acto, autor: actor.autor, objeto, objeto_id, detalle: { ...detalle, origen: { persona: actor.persona, via: actor.via } } } });
   const gasto = () => e.gastos.find((g) => g.id === a.id);
   const pago = () => e.pagos.find((p) => p.id === a.id);
@@ -287,6 +295,46 @@ function decidir(e, actor, a) {
     }
     default: return no("acto-desconocido");
   }
+}
+
+const ENVIO = /^[0-9a-f]{32}$/;
+
+/**
+ * The two acts of the bridge from the administrator's own household on the same Mac (puente-libro.mjs). The administrator's
+ * person in the book saw the charge or the transfer in their own bank, so that person pays or receives. Each act carries a
+ * one-use `envio`: the same one again writes nothing and names what the first wrote, so a cut-off tap never notes twice.
+ * Only the fields named here reach the act it hands on, so nothing else the request carries is ever written.
+ */
+function actoDelPuente(e, actor, a) {
+  if (actor.rol !== "capitan") return no("solo-administra");
+  const yo = e.personas.find((p) => p.id === actor.personaLibro);
+  if (!yo) return no("sin-persona-en-el-libro");
+  if (typeof a.envio !== "string" || !ENVIO.test(a.envio)) return no("envio-invalido");
+  const previo = (e.envios ?? []).find((x) => x.envio === a.envio);
+  if (previo) return previo.acto === a.acto ? { ok: false, motivo: "envio-repetido", id: previo.objeto_id } : no("envio-invalido");
+  const conEnvio = (r) => (r.ok ? { ...r, historial: { ...r.historial, acto: a.acto, detalle: { ...r.historial.detalle, envio: a.envio } } } : r);
+  if (a.acto === "puente-gasto") {
+    // «Para mis padres» goes among everyone in the book (never the fund); «Lo hizo mi hermano», to that one person alone.
+    const reparto = a.reparto === "todos" ? undefined : Number.isSafeInteger(a.reparto) && a.reparto !== yo.id ? [a.reparto] : null;
+    if (reparto === null) return no("reparto-invalido");
+    const r = decidir(e, actor, { acto: "gasto-anotar", fecha: a.fecha, concepto: a.concepto, centavos: a.centavos, categoria: a.categoria,
+      pagador_id: yo.id, prueba: "dicho", ...(reparto ? { reparto } : {}) }, true);
+    if (!r.ok) return r;
+    // «visto en el banco de quien pagó» is the bridge's proof: `camposDeGasto` refuses it to anyone who types it.
+    const [w] = r.escrituras;
+    return conEnvio({ ...r, escrituras: [{ ...w, insertar: { ...w.insertar, prueba: "visto-en-banco" } }] });
+  }
+  if (a.acto === "puente-pago") {
+    // «Sí lo recibí» of a payment a sibling noted to the administrator, or «Ya me pagó» when none was. Money the fund gives
+    // back is not a sibling's payment.
+    const pago = a.pago_id === undefined ? null : e.pagos.find((p) => p.id === a.pago_id);
+    if (a.pago_id !== undefined && pago?.a_id !== yo.id) return no("pago-desconocido");
+    const de = e.personas.find((p) => p.id === (pago ? pago.de_id : a.de_id));
+    if (!de || esFondo(de)) return no("personas-invalidas");
+    return conEnvio(pago ? decidir(e, actor, { acto: "pago-confirmar", id: pago.id }, true)
+      : decidir(e, actor, { acto: "pago-recibido", de_id: a.de_id, a_id: yo.id, centavos: a.centavos, fecha: a.fecha }, true));
+  }
+  return no("acto-desconocido");
 }
 
 /**

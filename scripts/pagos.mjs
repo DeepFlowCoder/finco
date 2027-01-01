@@ -16,6 +16,8 @@
 //       la vista vive en RAM y por default no se escribe. ENMASCARADA salvo `--montos`. La ruta
 //       pasa por `permisoDeSalida` ANTES de abrir el libro: una ruta que git podría rastrear, o un
 //       ENLACE, se rechaza nombrado y sin escribir un byte (`lib/salida-segura.mjs`).
+//       With the bridge to the parents' shared book on this Mac, the page also says per sibling what they owe you
+//       («Por cobrar») and what you owe them («Por pagar»), read from that book through its own command.
 //
 //   node scripts/pagos.mjs --para-declarar
 //       Lo que `ops/pagos.sh declarar` muestra ANTES de preguntar (ENMIENDA 2026-10-07 a
@@ -44,6 +46,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mensajeBanderaDesconocida } from "./lib/cli-args.mjs";
 import { leerModeloPagos } from "./lib/pagos-disco.mjs";
+import { leerVistaDelPuente } from "./lib/puente-cliente.mjs";
 import { glosaDeMotivo } from "./lib/pagos-modelo.mjs";
 import { proyectarSinMontos, censoDeCeldas } from "./lib/pagos-contrato.mjs";
 import { renderPagos } from "./lib/pagos-pantalla.mjs";
@@ -103,7 +106,10 @@ function rechazarSalida(motivo) {
 const dbPath = args.db || rutaHogar("data/base_datos/ledger.sqlite");
 // EL MISMO ARMADO que la pantalla de sesión (`leerModeloPagos`, `lib/pagos-disco.mjs`): dos
 // superficies, un modelo.
-const leido = leerModeloPagos({ dbPath, raiz: args.raiz || RAIZ, hoy });
+// The parents' shared book (FC-Entry 153) is read only for the page the administrator writes for themselves: the summary
+// and --json can be piped on, and the book's names and positions never ride there.
+const puente = args.html ? await leerVistaDelPuente({ hogarDir: rutaHogar("data/hogar") }) : null;
+const leido = leerModeloPagos({ dbPath, raiz: args.raiz || RAIZ, hoy, puente });
 if (!leido.ok && leido.motivo === "libro-ausente") { console.error(`pagos: no encuentro el ledger en ${dbPath}`); process.exit(2); }
 if (!leido.ok && leido.motivo === "sin-modelo-del-hogar") {
   console.error("pagos: el ledger no tiene el modelo del hogar todavía (corre onboarding-modelo primero).");

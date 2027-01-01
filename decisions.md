@@ -1022,3 +1022,34 @@ Rejected: refusing only new ids while still reading a list that holds one (two r
 - A list holding it is invalid like any other invalid list, so it admits nobody. Only `ops/hogar.sh persona nueva` or a hand edit could have written one.
 
 **GO:** asked for by the change that applies it, from a finding of FC-Entry 151's pull request; merging that pull request is the maintainer's approval.
+## FC-Entry 153 — the bridge to your finances: your household asks the shared book's own program to note your parents' expenses, and counts only your share
+
+**Amends:** a new data path between two households on the same Mac; the shared book's judge (two acts only the bridge speaks); the ledger's shape: migration 0057 with tables `puente_gasto` and `puente_pago`; a new category «Pago de un familiar» (`mecanica.pago-familiar`). Where they differ, this entry rules.
+
+- The own household finds the other installation in the Mac's list of installations and runs `node scripts/puente.mjs <acto>` inside that folder, with that folder's code, an environment of only `PATH`, `HOME`, `LANG` and `TZ`, the act's fields as JSON on its input, and a deadline of 15 seconds that ends in SIGKILL. It never opens the other household's files, and the shared book never reads the own ledger.
+- The program answers one line of JSON, and only to a pipe: to a file or a terminal it refuses (exit 3) and writes nothing. Its acts are `estado` (reads), `gasto` and `pago`; the fields of each input and each answer are closed in `puente-contrato.mjs`, a field more or less is refused, and `VERSION_PUENTE` names any change to them. A refusal is a closed code that the card says in words.
+- A row labelled «Para mis padres» or «Lo hizo mi hermano» gets the card «Mandar al hogar de tus padres». Its tap sends the amount in cents, the date, the row's category name, the concept the person confirms on the card (it starts with the category name, never the bank's text), the split (`todos`, or one sibling's number for «Lo hizo mi hermano»), the administrator's login and a one-use number. The shared book sets the payer (the person linked to that login), the proof «visto en el banco de quien pagó» and the author; a login that is not its administrator's, or one with no person in the book, is refused.
+- «¿Es su pago?» appears on an incoming transfer whose sender, as the bank prints it, holds every word of exactly one person's name (the fund, the administrator and retired people excluded; accents and case ignored); two who fit, or none, is no card. Only the payment the sibling noted, or the sibling's number, the cents and the date, travel; the sender's name never does. A sibling who noted another amount gets no «Sí» from the card.
+- The way back is read every time a page asks for it and is never stored: the book's people without the fund (number and name), the administrator's position with each sibling from settle-up (the fund skipped), the state and the administrator's share of each expense the bridge noted in that name, the payments a sibling said to the administrator that wait for confirmation, and which one-use numbers arrived.
+- The judge's acts `puente-gasto` and `puente-pago` follow the rules of noting an expense and of «Sí lo recibí»/«Ya me pagó», keep the one-use number in their history, and a number already seen writes nothing and answers the first act's id. Only the bridge's program speaks them, and it speaks nothing else; the app, the terminal and the book's cards never offer them.
+- The own side keeps, per linked row, its hash, the other book's id, the number there, the kind, the amount, the share, the state and the one-use number; never a name, a concept or bank text. A row is reserved as «enviando» before the program runs and a re-tap reuses its number, so a lost answer never notes twice.
+- The composition (`componerLedger`) counts a linked row's stored share while the book holds it as noted, so the spending, the plan and the board count the same; the advisor's reading, which never composes again, puts the same share and category on its rows; the accountant's package keeps the bank amount. A confirmed sibling payment moves to «Pago de un familiar», outside income. When the book corrects, doubts or retires a sent expense, «Tu parte cambió» offers «Actualizar», and nothing is rewritten without that tap; doubted or retired counts the whole amount.
+- «Por cobrar» in the refunds block names each sibling who owes the administrator and is not available money; «Por pagar» is one undated agenda line per sibling, outside the payments verdict. A parents' household that cannot be read (closed included) is a gap, never zero.
+- Only the household's titular whose login is the shared book's administrator sees the bridge: its cards, «Por cobrar» and «Por pagar». The partner sees the row's label and the share it counts, never siblings' names, positions or bridge cards; their tap is refused. The advisor receives only the composed spending.
+- The plan said amount, date, category and concept travel; the split, the login and the one-use number travel too, and the way back also brings names and open payments. The fund, which the plan did not have, is skipped everywhere the bridge reads people.
+
+Rejected: opening the other household's ledger directly (it would pass around its judge, its lock and its closed volume); a socket or shared folder between the two installations (a door that stays open between taps); storing the way back (it would go stale and keep siblings' names in the own household).
+
+**GO:** the captain approved the field list and the program's contract on card diseno-puente-finanzas before code.
+
+## FC-Entry 154 — the bridge to your finances: «¿Es su pago?» asks only about transfers of the last 60 days
+
+**Amends:** FC-Entry 153, its «¿Es su pago?» bullet. Where they differ, this entry rules.
+
+- «¿Es su pago?» appears only on an incoming transfer dated within the last 60 days of the local calendar's today: on the day a transfer is 61 days old its card goes, and a «Sí» or «No es su pago» tapped after that is refused with nothing sent. A «Sí» already on its way keeps its card until it is finished, so a cut-short tap never stays half done. The own household does not ask the other installation for a transfer older than that.
+- Why: without a limit, the bridge's first use would ask about every old transfer a sibling ever sent, and a «Sí» to one of them would note a confirmed payment in the parents' book.
+- The window is the own household's alone: the program's contract, its fields and the shared book are unchanged.
+
+Rejected: no limit (the risk of confirming an old payment left to whoever taps); asking only since the shared book started (the approved contract would have to carry the book's start date, a new field that goes back to approval).
+
+**GO:** the captain chose «Solo las transferencias de los últimos 60 días» on the review of the bridge, before the merge.

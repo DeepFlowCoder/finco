@@ -14,6 +14,8 @@ import { declararCobertura } from "../cobertura-declarada.mjs";
 import { leerTareasDePuesta } from "../pendientes-datos-disco.mjs";
 import { construirPresupuesto } from "../presupuesto-modelo.mjs";
 import { indexar } from "../verificacion.mjs";
+import { puentePorTransaccion } from "../puente-disco.mjs";
+import { conPuenteEnElAsesor } from "../puente-modelo.mjs";
 
 const TAXONOMY = fileURLToPath(new URL("../../../taxonomy.json", import.meta.url));
 const tax = Object.freeze(JSON.parse(readFileSync(TAXONOMY, "utf8")));
@@ -34,7 +36,8 @@ export function leerModeloAsesor({ dbPath, hoy }) {
     // Consume la capa categorizada YA persistida por el compositor autorizado. Re-componer sin
     // las reglas locales cambiaría el juicio; leerlas acá cargaría texto privado innecesario.
     // Este lector no devuelve descripciones: la frontera impura entrega fecha, monto y categoría.
-    const filas = leerLedgerCategorizado(db);
+    // A row linked to the parents' shared book counts the administrator's share, as every composed view does (FC-Entry 153).
+    const filas = conPuenteEnElAsesor(leerLedgerCategorizado(db), puentePorTransaccion(db));
     const presupuesto = construirPresupuesto({
       filas, tax, hoy, ingresos, prestaciones, participantes, prestamos,
       gastosFijos, eventos, bodaPagos: leerBodaPagos(db),

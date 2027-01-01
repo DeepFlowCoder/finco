@@ -156,7 +156,7 @@ import { REFERENTE_DE_PORTERO } from "./lib/pagina-local.mjs";
 import {
   manejarPagos, crearPuerta, RUTAS_PAGOS, ESPERA_PAGOS, TECHO_PAGOS, CSP_PAGOS,
 } from "./lib/pagos-app.mjs";
-import { leerTableroHogar } from "./lib/tablero-hogar-disco.mjs";
+import { leerTableroHogar, leerTableroConPuente } from "./lib/tablero-hogar-disco.mjs";
 // «TU GASTO» AGREGADO para la permanente (D-GASTO 2026-11-11, respuesta 3; jamás comercios).
 import { leerGastoTelefono } from "./lib/gasto-telefono-disco.mjs";
 // LA SEXTA: el juez permanente (PR 1) y el resolvedor del nodo, con su ejecutor inyectado acá.
@@ -523,17 +523,19 @@ if (!Number.isInteger(espera) || espera < 30 || espera > ESPERA_MAXIMA) {
  * `nivel` es el `?nivel=` de «/» (PR 6, D2, recibo 0362): mirar otro nivel NO escribe; el armado
  * decide si lo conoce.
  */
-function leerModeloDePagos(nivel = null) {
+function leerModeloDePagos(nivel = null, { conPuente = false } = {}) {
+  const comoMotivo = (e) => ({ ok: false, motivo: e?.codigo || "modelo-ilegible" });
   try {
     // El MISMO modelo de siempre, más el Tablero del hogar armado encima en la MISMA apertura del
     // libro (`leerTableroHogar`): la puerta ES su versión compacta. Sin el asesor: el teléfono
     // no muestra «lo que espera de ti».
-    return leerTableroHogar({
-      dbPath, raiz: args.raiz || join(HERE, ".."), hoy: hoyLocal(), nivel,
-      quien: MODO_TABLERO ? "onboarding-formulario --tablero" : "onboarding-formulario --pagos", asesor: false,
-    });
+    const opciones = { dbPath, raiz: args.raiz || join(HERE, ".."), hoy: hoyLocal(), nivel,
+      quien: MODO_TABLERO ? "onboarding-formulario --tablero" : "onboarding-formulario --pagos", asesor: false };
+    // A page with a session also reads the parents' shared book (FC-Entry 153), only when the door's one account is the administrator's.
+    if (conPuente) return leerTableroConPuente({ ...opciones, hogarDir: join(opciones.raiz, "data", "hogar"), para: TAILNET_USUARIO }).catch(comoMotivo);
+    return leerTableroHogar({ ...opciones });
   } catch (e) {
-    return { ok: false, motivo: e?.codigo || "modelo-ilegible" };
+    return comoMotivo(e);
   }
 }
 
@@ -715,16 +717,16 @@ function despacharPagos(req, res, ruta) {
     if (bytes > 4096) { req.destroy(); return; }   // un código no llega ni a 64 bytes
     trozos.push(t);
   });
-  req.on("end", () => {
+  req.on("end", async () => {
     const esFormulario = /^application\/x-www-form-urlencoded/i.test(req.headers["content-type"] || "");
     const cuerpo = esFormulario ? Object.fromEntries(new URLSearchParams(Buffer.concat(trozos).toString("utf8"))) : null;
     let r;
     try {
-      r = manejarPagos({
+      r = await manejarPagos({
         metodo: req.method, ruta, consulta: Object.fromEntries(new URLSearchParams((req.url || "").split("?")[1] || "")), cabeceras: req.headers, cuerpo, puerta: PUERTA,
         ctx: {
           puerto, nombresPermitidos: NOMBRES_TAILNET, usuario: TAILNET_USUARIO, esquema: "http",
-          montos: args.montos === true, leerModelo: leerModeloDePagos,
+          montos: args.montos === true, leerModelo: (nivel) => leerModeloDePagos(nivel, { conPuente: true }),
           // LA SEXTA: el juez en disco (la cookie atada al nodo) y los montos del MODO (D-C).
           // Y «TU GASTO» AGREGADO (D-GASTO 2026-11-11, respuesta 3): sólo la permanente lo sirve;
           // se compone por petición, tras la sesión, JAMÁS con comercios (recibo 0328 intacto).

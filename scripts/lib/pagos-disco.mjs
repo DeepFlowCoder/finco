@@ -242,12 +242,13 @@ export function insumosDePagos({ db, dbPath = null, raiz = null, hoy, categoriza
  *
  * @returns {{ok:true, modelo:object} | {ok:false, motivo:"libro-ausente"|"sin-modelo-del-hogar"|"modelo-invalido", errores?:object[]}}
  */
-export function leerModeloPagos({ dbPath, raiz = null, hoy, quien = "pagos", categorizacion = null, extra = null, ventanaDias = 7, tambienVentanas = [] } = {}) {
+export function leerModeloPagos({ dbPath, raiz = null, hoy, quien = "pagos", categorizacion = null, extra = null, ventanaDias = 7, tambienVentanas = [], puente = null } = {}) {
   const db = abrirLedgerDeLectura(dbPath, quien);
   if (!db) return { ok: false, motivo: "libro-ausente" };
   try {
     if (!tablaExiste(db, "tarjeta")) return { ok: false, motivo: "sin-modelo-del-hogar" };
-    const insumos = insumosDePagos({ db, dbPath, raiz, hoy, categorizacion });
+    // `puente` is the parents' shared book already read for the administrator's own view (pagos-puente.mjs); nobody else passes it.
+    const insumos = { ...insumosDePagos({ db, dbPath, raiz, hoy, categorizacion }), ...(puente ? { puente } : {}) };
     const modelo = construirModeloPagos(insumos, { hoy, ventanaDias });
     // EL CONTRATO SE CUMPLE O NO SE DIBUJA NADA: un modelo que no valida no sale «con lo que haya».
     const val = validarModeloPagos(modelo);
