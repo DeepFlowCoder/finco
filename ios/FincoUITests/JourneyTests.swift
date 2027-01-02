@@ -143,6 +143,12 @@ final class JourneyTests: XCTestCase {
         try await fiveMinutesAwayWhileTheMacIsAsked()
     }
 
+    func test15NotingAnExpenseWithTheGastoKey() async throws {
+        try await begin()
+        guard try await toThePairingScreen() else { return }
+        try await notingAnExpenseWithTheGastoKey()
+    }
+
     // MARK: each case's start
 
     /// The test host back to a door that answers, a stand-in that forwards and holds nothing, whatever the case before
@@ -421,6 +427,78 @@ final class JourneyTests: XCTestCase {
         app.buttons["retry-button"].tap()
         XCTAssertTrue(cards.waitForExistence(timeout: 30), "trying again with the door back opens «Tus tarjetas»")
         XCTAssertEqual(asks(), before, "trying again does not ask Face ID")
+    }
+
+    /// «Anota un gasto» against the real door: a «Gasto» key from «Aparatos» paired by its QR, an expense noted and settled
+    /// by the door (noted, or in «Por revisar»), a key «Aparatos» revokes that keeps the expense in the queue across a restart,
+    /// and pairing again, which sends what waited.
+    private func notingAnExpenseWithTheGastoKey() async throws {
+        _ = try await control.get("/gasto/revoke")
+        let first = try XCTUnwrap(try await control.get("/gasto/pair")["url"] as? String, "«Aparatos» gives the «Gasto» QR's text")
+        openGasto(launching: ["-FincoUITestGastoReset", "-FincoUITestGastoQR", first])
+        XCTAssertTrue(app.staticTexts["gasto-pair-title"].waitForExistence(timeout: 10), "the screen shows the key's pairing")
+        scanGastoQR()
+        let paired = app.staticTexts["gasto-status"]
+        XCTAssertTrue(paired.waitForExistence(timeout: doorAndWebKit), "the door gives the key")
+        XCTAssertEqual(paired.label, "Listo: este iPhone ya anota gastos en Hogar 1.")
+        let keys = try await control.get("/gasto/keys")
+        XCTAssertEqual(keys["live"] as? Int, 1, "«Aparatos» lists the key as live")
+        XCTAssertFalse(app.staticTexts["gasto-home-question"].exists, "one household is not asked")
+        keep("37-gasto-paired")
+
+        note("230 tacos amex")
+        let settled = NSPredicate(format: "label IN %@", ["Anotado: 230 tacos amex", "Por revisar: 230 tacos amex"])
+        let result = app.staticTexts.matching(settled).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: doorAndWebKit), "the door's own words, noted or in «Por revisar»")
+        XCTAssertFalse(app.staticTexts["gasto-waiting"].exists, "a settled line leaves the queue")
+        keep("38-gasto-noted")
+
+        _ = try await control.get("/gasto/revoke")
+        note("17 té amex")
+        let stopped = app.staticTexts["gasto-problem"]
+        XCTAssertTrue(stopped.waitForExistence(timeout: doorAndWebKit), "a refused key says the iPhone stopped being paired")
+        XCTAssertTrue(stopped.label.contains("dejó de estar emparejado"), stopped.label)
+        XCTAssertTrue(stopped.label.contains("espera 1 gasto"), "and how many expenses wait: \(stopped.label)")
+        XCTAssertEqual(app.staticTexts["gasto-waiting"].label, "En este iPhone espera 1 gasto.")
+        XCTAssertEqual(app.staticTexts["gasto-pair-title"].label, "Emparejar otra vez", "and offers pairing again")
+        keep("39-gasto-refused-key-kept")
+
+        // The queue is a file: the expense is still there after the app ends, and pairing again sends it.
+        let second = try XCTUnwrap(try await control.get("/gasto/pair")["url"] as? String)
+        openGasto(launching: ["-FincoUITestGastoQR", second])
+        XCTAssertEqual(app.staticTexts["gasto-waiting"].label, "En este iPhone espera 1 gasto.", "the queue outlives the app")
+        scanGastoQR()
+        let sent = NSPredicate(format: "label IN %@", ["Anotado: 17 té amex", "Por revisar: 17 té amex"])
+        XCTAssertTrue(app.staticTexts.matching(sent).firstMatch.waitForExistence(timeout: doorAndWebKit),
+                      "pairing again sends what waited, and the door settles it")
+        XCTAssertTrue(waitGone(app.staticTexts["gasto-waiting"], timeout: 10), "nothing waits any more")
+        keep("40-gasto-paired-again")
+    }
+
+    /// The app started with `arguments` on whatever screen offers «Anota un gasto», and the screen open.
+    private func openGasto(launching arguments: [String]) {
+        app.terminate()
+        app.launchArguments = launch + arguments
+        app.launch()
+        let open = app.buttons["gasto-open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 60), "the start screen offers «Anota un gasto»")
+        open.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["gasto-screen"].waitForExistence(timeout: 10), "«Anota un gasto» opens")
+    }
+
+    /// «Escanear el QR de «Gasto»» reads the test build's text in place of the camera.
+    private func scanGastoQR() {
+        app.buttons["gasto-scan"].tap()
+        let stand = app.buttons["test-scan"]
+        XCTAssertTrue(stand.waitForExistence(timeout: 10), "the scanner's stand-in button")
+        stand.tap()
+    }
+
+    /// Return sends the line, as Siri's phrase does through the same queue.
+    private func note(_ text: String) {
+        let field = app.textFields["gasto-text"]
+        field.tap()
+        field.typeText(text + "\n")
     }
 
     private func aDoorLinkAndItsFileField() async throws {

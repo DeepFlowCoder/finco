@@ -48,4 +48,49 @@ enum Copy {
     static let retry = "Intentar otra vez"
     static let ok = "Aceptar"
     static let cancel = "Cancelar"
+
+    // «Anota un gasto»: the native screen, for Siri and for when the Mac does not answer.
+    static let gastoOpen = "Anota un gasto"
+    static let gastoTitle = "Anota un gasto"
+    static let gastoPlaceholder = "230 tacos amex"
+    static let gastoSend = "Anotar"
+    static let gastoHomeQuestion = "¿En qué hogar?"
+    static let gastoChooseHome = "Elige el hogar antes de anotar."
+    static let gastoNoHome = "Este iPhone aún no tiene la llave «Gasto». Empareja abajo con el QR de «Aparatos», o pulsa «Conectar el atajo «Gasto»» en finco."
+    static let gastoEmpty = "Escribe el gasto, por ejemplo «230 tacos amex»."
+    static let gastoInvalid = "Cada gasto va en una línea de hasta 300 caracteres, sin caracteres de control."
+    static let gastoCannotKeep = "No se pudo guardar el gasto en este iPhone, así que no se mandó. Desbloquea el iPhone e inténtalo otra vez."
+    static let gastoReadOnly = "Tu persona solo puede mirar en este hogar, así que no recibe llave para anotar. Quien administra el hogar puede permitirlo en «Aparatos»."
+    static let gastoResend = "Mandar ahora"
+    static let gastoNothingWaits = "No espera ningún gasto."
+    static let gastoPairTitle = "Llave «Gasto»"
+    static let gastoPairHelp = "En «Aparatos» de tu Mac pulsa «Emparejar el atajo «Gasto»» y escanea su QR, o escribe su código. La llave solo puede anotar gastos."
+    static let gastoScan = "Escanear el QR de «Gasto»"
+    static let gastoPairAgain = "Emparejar otra vez"
+    static let gastoNotACode = "Ese código no es del atajo «Gasto». Usa el QR de «Emparejar el atajo «Gasto»» en «Aparatos»."
+    static let gastoPairFailed = "No se pudo emparejar. Pide otro código en «Aparatos» e inténtalo de nuevo."
+    static let gastoPairNotKept = "Este iPhone no pudo guardar la llave y el código ya se usó. Pide otro en «Aparatos»."
+    static let gastoNoAnswer = "Tu Mac no contesta. Revisa que esté encendida y que Tailscale esté encendido; el código dura 2 minutos."
+    static let gastoClose = "Cerrar"
+    static let gastoSiriNoHome = "Este iPhone aún no está emparejado con finco. Abre finco y empareja la llave «Gasto»."
+    static func gastoWaiting(_ count: Int) -> String {
+        count == 1 ? "En este iPhone espera 1 gasto." : "En este iPhone esperan \(count) gastos."
+    }
+    static func gastoSaved(_ count: Int) -> String {
+        "Guardado en este iPhone. Se manda cuando tu Mac conteste. \(gastoWaiting(count))"
+    }
+    static func gastoNotPaired(home: String, waiting: Int) -> String {
+        "Este iPhone dejó de estar emparejado con finco en \(home). \(gastoWaiting(waiting)) Empareja otra vez y se mandan."
+    }
+    static func gastoPaired(_ home: String) -> String { "Listo: este iPhone ya anota gastos en \(home)." }
+    static func gastoRefused(_ reason: String) -> String {
+        switch reason {
+        case "sin-ventana": return "El código venció o ya se usó. Pide otro en «Aparatos»."
+        case "codigo-incorrecto": return "El código no es el correcto. Revísalo: tres fallos lo cierran."
+        case "ventana-cerrada": return "Tres fallos cerraron el código. Pide otro en «Aparatos»."
+        case "nodo-desconocido": return "Este iPhone no aparece en Tailscale. Abre Tailscale, conéctalo e inténtalo otra vez."
+        case "otro-nodo": return "Ese código era de otro aparato y se cerró. Pide otro en finco de este iPhone."
+        default: return gastoPairFailed
+        }
+    }
 }

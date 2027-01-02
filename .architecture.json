@@ -65,7 +65,7 @@
     {
       "name": "iPhone app",
       "path": "ios",
-      "about": "Open the Mac's phone door after Face ID, with its session kept in the iPhone's Keychain.",
+      "about": "Open the Mac's phone door after Face ID, with its session kept in the iPhone's Keychain, and note expenses by Siri or screen with the «Gasto» key.",
       "group": "iPhone"
     }
   ],
@@ -178,12 +178,12 @@
     {
       "from": "iPhone app",
       "to": "Runtime",
-      "why": "pairs with the phone door, checks its session and shows its pages"
+      "why": "pairs with the phone door, checks its session, shows its pages and sends queued expenses with the «Gasto» key"
     },
     {
       "from": "iPhone app",
       "to": "iOS",
-      "why": "keeps the session behind Face ID and reads the pairing QR"
+      "why": "keeps the session behind Face ID, the «Gasto» key after first unlock, and reads the pairing QR"
     }
   ],
   "machines": [

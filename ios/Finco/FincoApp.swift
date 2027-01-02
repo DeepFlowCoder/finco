@@ -43,6 +43,9 @@ struct RootView: View {
                     if !model.notices.shown.isEmpty { NoticeBanner(model: model, maxHeight: screen.size.height * 0.4) }
                 }
         }
+        .sheet(isPresented: Bindable(model).gastoOpen) {
+            GastoScreen(model: model.gasto, close: { model.gastoOpen = false })
+        }
         .overlay(alignment: .topLeading) {
             if TestMode.on {
                 VStack {

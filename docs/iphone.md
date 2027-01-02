@@ -138,6 +138,19 @@ The same screen shows when the Keychain item is gone or cannot be read as a pair
 cookie. Its text says only that this iPhone needs a new code from «Aparatos»: the app cannot tell whether the Mac closed
 that session, and a request from another address is only marked there for review.
 
+## Noting an expense
+
+The app also has a native «Anota un gasto» screen and an App Intent («Anota un gasto en finco») for Siri, Shortcuts
+and the Action button. They serve Siri and the times the Mac does not answer, and open without Face ID from the lock
+screen, the outage screen and the pairing screen. They use the «Gasto» key of `docs/atajo-gasto.md`, not the session:
+the key is its own Keychain item (after first unlock, this device only), the queue is the file
+`gasto-pendiente.json` in Application Support, and each line keeps the door and household it was noted in. The pairing
+code comes from the «Aparatos» QR, the phone page's «Conectar el atajo «Gasto»» link (taken by the app instead of
+opening Shortcuts), or typed. The rules and their tests are in `docs/atajo-gasto.md`.
+
+Known limit: the queue file has complete file protection, so while the iPhone is locked Siri can read the key but cannot
+write the queue; the intent then says to unlock the iPhone and keeps nothing.
+
 ## The connection
 
 The door stays http on port 8094 inside Tailscale (`docs/atajo-gasto.md`): Tailscale encrypts the traffic between the
@@ -149,7 +162,7 @@ alike; every other host keeps the https rule. Serving the door over https is a s
 - `swift test --package-path ios/FincoCore`: the pure rules.
 - `node --test scripts/lib/aparatos-iphone.test.mjs`: the door contract, against finco's real door handler.
 - `.github/workflows/ios.yml`, on every pull request and push to `main`: the FincoCore tests, an ad hoc signed
-  simulator build, and a journey of fourteen cases (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone
+  simulator build, and a journey of fifteen cases (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone
   door with an invented household. `tests/herramientas/iphone-test-host.mjs` runs that door and stands in for
   `tailscale serve` on the invented tailnet name `maquina-sint.tail0000.ts.net`, which the workflow points at the
   runner's loopback, so the journey goes through the same App Transport Security exception as a Release build. The
@@ -224,6 +237,9 @@ alike; every other host keeps the https rule. Serving the door over https is a s
     under it, the lift, and then one ask, with the cover down, until «Tus tarjetas» opens; the notice outlives a
     restart until «Entendido». An app iOS has suspended in the background gets that answer only once it runs again,
     which the simulator does not reproduce on demand;
+  - `test15NotingAnExpenseWithTheGastoKey` pairs the «Gasto» key with the QR's text, notes an expense and finds it
+    «Anotado» or «Por revisar», has the door revoke the key and finds the queue kept with the iPhone no longer paired, and
+    pairs again;
   - `test12FiveMinutesAway`, `test13FiveMinutesAwayWhileFaceIDIsAsked` and `test14FiveMinutesAwayWhileTheMacIsAsked`
     wait five minutes away: on a page, during Face ID and while the test host holds the session check, whose late
     answer, the door's own for a live session, opens nothing; each return lifts the cover once, over the lock screen

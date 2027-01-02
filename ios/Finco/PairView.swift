@@ -56,6 +56,9 @@ struct PairView: View {
                 Button(Copy.openEntry, action: submit)
                     .buttonStyle(.bordered)
                     .accessibilityIdentifier("open-entry-button")
+                Divider().padding(.vertical, 8)
+                Button(Copy.gastoOpen) { model.openGasto() }
+                    .accessibilityIdentifier("gasto-open")
             }
             .padding(24)
         }
@@ -93,6 +96,9 @@ struct PairView: View {
 /// The camera over the whole sheet. The debug build's CI journey, on a simulator with no camera, reads the QR's text
 /// from its launch arguments when it taps the stand-in's button (TestMode).
 struct ScanSheet: View {
+    /// The text the test build's stand-in button reads, in place of the camera.
+    var injected: String? = TestMode.scannedQR
+    var title = Copy.scanButton
     let onCode: (String) -> Void
     let onDenied: () -> Void
     let onCancel: () -> Void
@@ -100,7 +106,7 @@ struct ScanSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let injected = TestMode.scannedQR {
+                if let injected {
                     Color.black.overlay {
                         Button("QR de prueba") { onCode(injected) }.accessibilityIdentifier("test-scan")
                     }
@@ -109,7 +115,7 @@ struct ScanSheet: View {
                 }
             }
             .ignoresSafeArea(edges: .bottom)
-            .navigationTitle(Copy.scanButton)
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

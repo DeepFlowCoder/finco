@@ -76,6 +76,9 @@ final class AppModel {
     private var leftEntries: [UUID: EntryWebView.Coordinator] = [:]
     var entriesLeftWaiting: Int { leftEntries.count }
     let bridge = WebBridge()
+    /// «Anota un gasto», the native screen: its state, and whether it shows over whatever the app is on.
+    let gasto = GastoModel()
+    var gastoOpen = false
     /// The Face ID prompt is up: a second request would only cancel it.
     @ObservationIgnored private var authenticating = false
     /// A long absence made the pending Face ID answer stale: once it comes back, Face ID is asked again.
@@ -102,6 +105,18 @@ final class AppModel {
         notices = kept
         phase = Vault.exists() ? .locked(message: nil) : .pairing(again: false, message: nil)
         saveNotices()
+    }
+
+    // MARK: «Anota un gasto»
+
+    func openGasto() {
+        gastoOpen = true
+    }
+
+    /// The phone page's «Conectar el atajo «Gasto»» link, taken instead of opening Shortcuts: the screen redeems its code.
+    func gastoLinkTapped(_ target: GastoPairTarget) {
+        gastoOpen = true
+        Task { await gasto.redeem(target) }
     }
 
     // MARK: pairing

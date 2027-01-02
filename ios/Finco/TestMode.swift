@@ -120,6 +120,26 @@ enum TestMode {
         #endif
     }
 
+    /// `-FincoUITestGastoReset`: the app starts with no «Gasto» key and an empty queue.
+    static var resetsGasto: Bool {
+        #if DEBUG
+        return on && ProcessInfo.processInfo.arguments.contains("-FincoUITestGastoReset")
+        #else
+        return false
+        #endif
+    }
+
+    /// `-FincoUITestGastoQR <text>`: what «Escanear el QR de «Gasto»» reads, in place of the camera.
+    static var scannedGastoQR: String? {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        guard on, let index = args.firstIndex(of: "-FincoUITestGastoQR"), index + 1 < args.count else { return nil }
+        return args[index + 1]
+        #else
+        return nil
+        #endif
+    }
+
     /// `-FincoUITestQR <text>`: what «Escanear el código» reads, in place of the camera the simulator does not have.
     static var scannedQR: String? {
         #if DEBUG

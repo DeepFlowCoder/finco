@@ -27,6 +27,9 @@ struct LockView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .accessibilityIdentifier("unlock-button")
+            // Siri's screen: it holds only the «Gasto» key and what waits, so it needs no Face ID.
+            Button(Copy.gastoOpen) { model.openGasto() }
+                .accessibilityIdentifier("gasto-open")
             // Only after a try failed: the lock Face ID is asked over offers no way around it. A cancelled Face ID shows
             // it too, when «Abrir con Face ID» would still open the pairing, so the note says what the tap gives up.
             if message != nil {
@@ -79,6 +82,9 @@ struct OutageView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .accessibilityIdentifier("retry-button")
+                Button(Copy.gastoOpen) { model.openGasto() }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("gasto-open")
                 // An entry page that never answered may be a mistyped Mac name: back to the code and the name.
                 if case .outage(retry: .entry) = model.phase {
                     Button(Copy.cancel) { model.cancelEntry() }
