@@ -164,7 +164,7 @@ is a commit the pull request adds (`notes-hasta-not-on-base`, see «Auditar y re
 **The number rule** (versions after v1.8; earlier ones keep their rule): a `feat` in the range raises the minor, only
 `fix` raises the patch, and a range with no `feat` or `fix` has no version (`sin-feat-ni-fix`). The jump comes from the
 commit subject (`type(scope): …`); a `!` does not raise the major. **2.0 is reserved**: `MAYORES_APROBADAS`
-(`scripts/lib/version.mjs`) is empty and a major is red (`version-mayor-reservada`) until the maintainer approves it there.
+(`scripts/lib/version.mjs`) holds `v2.0` (the couple's access, the captain's choice); any other major is red (`version-mayor-reservada`) until the maintainer approves it there.
 
 **The notes account for every feat and fix.** One is covered by (a) a receipt of the range whose `code_sha` is that
 commit, (b) a receipt the commit itself adds, or (c) a declared line `releases/lineas/<sha12>.md` with `commit:`,

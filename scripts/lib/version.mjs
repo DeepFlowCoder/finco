@@ -14,7 +14,7 @@ export const conCuenta = (version) => compararVersiones(version, ULTIMA_VERSION_
  * Majors the maintainer has approved. A major bump is not a number the commits decide: `2.0` is reserved for
  * the couple's access, so a notes file that names one is red until the maintainer adds it here in a pull request.
  */
-export const MAYORES_APROBADAS = Object.freeze(new Set());
+export const MAYORES_APROBADAS = Object.freeze(new Set(["v2.0"]));
 
 const RE_ASUNTO = /^(feat|fix)(\([^)\n]*\))?(!)?: \S/;
 /** `feat` or `fix` from a commit subject (conventional commits), or null for any other kind. */
