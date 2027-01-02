@@ -120,7 +120,7 @@ enum TestMode {
         #endif
     }
 
-    /// `-FincoUITestGastoReset`: the app starts with no «Gasto» key and an empty queue.
+    /// `-FincoUITestGastoReset`: the app starts with no «Gasto» key, no household's name beside the keys and an empty queue.
     static var resetsGasto: Bool {
         #if DEBUG
         return on && ProcessInfo.processInfo.arguments.contains("-FincoUITestGastoReset")

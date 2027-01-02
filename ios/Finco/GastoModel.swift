@@ -118,7 +118,7 @@ final class GastoModel {
         case .paired:
             if result.kept {
                 if let flush = result.flush { show(flush, door: target.door) }
-                if problem == nil, !readOnly { status = Copy.gastoPaired(target.door.household) }
+                if problem == nil, !readOnly { status = Copy.gastoPaired(result.household) }
             } else {
                 problem = Copy.gastoPairNotKept
             }
@@ -128,6 +128,17 @@ final class GastoModel {
         case .noAnswer: problem = Copy.gastoNoAnswer
         }
         await refresh()
+    }
+
+    /// A household's name, as its door's manifest said it when the app opened it: kept beside its «Gasto» key for Siri,
+    /// and shown here at once when this screen was already read.
+    func named(_ name: String, for door: GastoDoor) async {
+        guard await center.named(name, for: door), loaded else { return }
+        await refresh()
+    }
+
+    private func name(of door: GastoDoor) -> String {
+        homes.first { $0.door == door }?.name ?? door.fallbackName
     }
 
     private func clearMessages() {
@@ -142,7 +153,7 @@ final class GastoModel {
         switch report.end {
         case .empty: break
         case .noAnswer, .kept, .cannotSave: status = Copy.gastoSavedNote
-        case .notPaired: problem = Copy.gastoNotPairedNote(home: door.household)
+        case .notPaired: problem = Copy.gastoNotPairedNote(home: name(of: door))
         case .readOnly: readOnly = true
         }
     }

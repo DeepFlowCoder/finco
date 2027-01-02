@@ -443,8 +443,11 @@ final class AppModel {
         if let id { UserDefaults.standard.set(id, forKey: Self.lastHouseholdKey) } else { UserDefaults.standard.removeObject(forKey: Self.lastHouseholdKey) }
     }
 
-    /// The door's manifest names the household: the list says it, and the item's label keeps it.
+    /// The door's manifest names the household: the list says it, the item's label keeps it, and so do the «Gasto» keys,
+    /// which Siri reads with the iPhone locked.
     private func nameSeen(_ name: String, for door: Door) {
+        // Before the list's check: the «Gasto» keys may lack a name the list already has, as after an update.
+        Task { await gasto.named(name, for: GastoDoor(host: door.host, port: door.port)) }
         guard book.household(door.id)?.name != name else { return }
         book.keep(Household(door: door, name: name))
         renameStatus = "\(door.id)=\(Vault.rename(door.id, to: name))"

@@ -21,7 +21,6 @@ import { configuracionHogar, crearManejadorHogar } from "./hogar-receptor.mjs";
 import { guardarPersonas } from "./hogar-disco.mjs";
 import { MAX_LINEAS_POR_LOTE, MAX_TEXTO } from "./acciones/atajo-gasto.mjs";
 import { aparatos } from "./acciones/aparatos.mjs";
-import { FILAS_DE_HOGAR } from "./instalaciones-hogar.mjs";
 import { MOTIVOS_DE_SESION } from "./sesiones-telefono.mjs";
 import { openLedger, migrate } from "./ledger.mjs";
 import { NOMBRE_SINT, CUENTA_SINT } from "../../tests/herramientas/stubs-tablero.mjs";
@@ -121,12 +120,9 @@ test("the Swift mirror holds exactly the values the app reads, each one finco's 
     shortcutName: decodeURIComponent(enlace[2]),
     shortcutNameField: "name",
     shortcutTextField: "text",
-    firstDoorPort: FILAS_DE_HOGAR[0].puertoHogar,
-    secondDoorPort: FILAS_DE_HOGAR[1].puertoHogar,
   };
   assert.deepEqual(Object.keys(swift).sort(), Object.keys(esperado).sort());
   for (const [clave, valor] of Object.entries(esperado)) assert.deepEqual(Array.isArray(valor) ? [...swift[clave]].sort() : swift[clave], Array.isArray(valor) ? [...valor].sort() : valor, clave);
-  assert.equal(swift.firstDoorPort, IPHONE_APP.ports[0], "the first household's door is the one the browser pairing already reads");
   assert.deepEqual(swift.notPaired.filter((m) => !(m in MOTIVOS_DE_SESION)), [], "only words the session judge says");
 });
 
@@ -136,7 +132,7 @@ test("the «Aparatos» QR for the «Gasto» key is the link the app parses, and 
   assert.equal(url.protocol, `${IPHONE_APP.scheme}:`);
   assert.equal(url.hostname, NOMBRE_SINT);
   assert.ok(/^[a-z0-9-]+(\.[a-z0-9-]+){3,}$/.test(url.hostname) && url.hostname.endsWith(".ts.net"), "a tailnet name the app's address rule takes");
-  assert.equal(url.port, String(swift.firstDoorPort));
+  assert.equal(url.port, String(IPHONE_APP.ports[0]));
   assert.equal(url.pathname, swift.pairPath);
   assert.deepEqual([...url.searchParams.keys()], [swift.codeField]);
   const codigo = codigoDe(url).toUpperCase();
@@ -165,7 +161,7 @@ test("the phone page's «Conectar el atajo «Gasto»» link is the one the app t
   assert.equal(enlace.searchParams.get(swift.shortcutNameField), swift.shortcutName);
   const emparejar = new URL(enlace.searchParams.get(swift.shortcutTextField));
   assert.deepEqual([emparejar.origin, emparejar.pathname, [...emparejar.searchParams.keys()]],
-    [`${IPHONE_APP.scheme}://${NOMBRE_SINT}:${swift.firstDoorPort}`, swift.pairPath, [swift.codeField]]);
+    [`${IPHONE_APP.scheme}://${NOMBRE_SINT}:${IPHONE_APP.ports[0]}`, swift.pairPath, [swift.codeField]]);
   // The link's code is lower case, and the door takes it as the app sends it.
   const codigo = codigoDe(emparejar);
   assert.equal(codigo, codigo.toLowerCase());

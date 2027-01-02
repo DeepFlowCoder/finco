@@ -110,4 +110,45 @@ final class GastoQueueTests: XCTestCase {
         XCTAssertEqual(GastoKeyring.decode(ring.encoded()), ring)
         XCTAssertNil(GastoKeyring.decode(Data("{\"entries\":[{\"host\":\"evil.example.com\",\"port\":8094,\"key\":\"llave-del-hogar-dos-0000000\",\"stale\":false}]}".utf8)))
     }
+
+    // Intent (docs/atajo-gasto.md, «The native app»): each door's household goes by the name the app last read from its
+    // manifest, kept in the keys' own item; a door the app never opened is «Hogar N» by its row.
+    func testTheKeyringKeepsEachDoorsNameBesideItsKey() throws {
+        var ring = GastoKeyring()
+        XCTAssertEqual([first.fallbackName, second.fallbackName], ["Hogar 1", "Hogar 2"])
+        XCTAssertEqual(try GastoDoor.valid(host: "maquina.tail0000.ts.net", port: 9000).fallbackName, "Hogar 9000", "a port outside the table")
+        XCTAssertTrue(ring.setName("  Hogar de los padres ", for: second), "a name read before the door's key is kept")
+        XCTAssertEqual(ring.name(of: second), "Hogar de los padres")
+        XCTAssertNil(ring.name(of: first))
+        ring.set(key: "llave-del-hogar-dos-0000000", for: second)
+        XCTAssertEqual(ring.name(of: second), "Hogar de los padres", "pairing the key keeps the name")
+        XCTAssertFalse(ring.setName("Hogar de los padres", for: second), "the same name changes nothing")
+        XCTAssertTrue(ring.setName("Casa de mamá", for: second))
+        XCTAssertEqual(ring.names.map(\.name), ["Casa de mamá"], "one name per door, the last one read")
+        XCTAssertFalse(ring.setName("   ", for: first))
+        XCTAssertFalse(ring.setName("Hogar\u{7}", for: first))
+        XCTAssertFalse(ring.setName(String(repeating: "x", count: 81), for: first))
+        XCTAssertNil(ring.name(of: first), "no name the person could not be shown is kept")
+        XCTAssertEqual(GastoKeyring.decode(ring.encoded()), ring)
+    }
+
+    func testAKeyringKeptBeforeNamesStillOpensAndADamagedNameIsNoKeyring() {
+        let keys = "\"entries\":[{\"host\":\"maquina.tail0000.ts.net\",\"port\":8094,\"key\":\"llave-del-hogar-uno-0000000\",\"stale\":false}]"
+        let earlier = GastoKeyring.decode(Data("{\(keys)}".utf8))
+        XCTAssertEqual(earlier?.key(for: first), "llave-del-hogar-uno-0000000", "the keys of a version that kept no names stay")
+        XCTAssertEqual(earlier?.names, [])
+        let named = "{\(keys),\"names\":[{\"host\":\"maquina.tail0000.ts.net\",\"port\":8094,\"name\":\"Hogar de Capitán sintético\"}]}"
+        XCTAssertEqual(GastoKeyring.decode(Data(named.utf8))?.name(of: first), "Hogar de Capitán sintético")
+        for damaged in ["Hogar\\u0007", " Hogar", ""] {
+            let text = "{\(keys),\"names\":[{\"host\":\"maquina.tail0000.ts.net\",\"port\":8094,\"name\":\"\(damaged)\"}]}"
+            XCTAssertNil(GastoKeyring.decode(Data(text.utf8)), damaged)
+        }
+        XCTAssertNil(GastoKeyring.decode(Data("{\(keys),\"names\":[{\"host\":\"evil.example.com\",\"port\":8094,\"name\":\"Hogar\"}]}".utf8)))
+    }
+
+    func testALineCarriesTheNameItsHouseholdWentByWhenItWasNoted() throws {
+        let lines = try GastoLine.make(text: "230 tacos amex", door: second, household: "Hogar de los padres", now: now, calendar: calendar)
+        XCTAssertEqual(lines.map(\.household), ["Hogar de los padres"])
+        XCTAssertEqual(try line("17 té amex", in: second).map(\.household), ["Hogar 2"], "without a name, the door's row")
+    }
 }

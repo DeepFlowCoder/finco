@@ -77,15 +77,20 @@ connection the message flow above stays the way to note an expense.
   `capturada` date, and the door (host and port) and household it was noted in, before it is sent. Lines go only to their
   own door with that door's key, in batches of 50; only results whose `estado` is not `pendiente` leave the queue, the rest
   stay and are resent, which the door takes safely by `id`. A line never moves to another door when the household changes.
-  With two households the screen and Siri ask «¿En qué hogar?»; the «Gasto» key's answers name no household, so this screen
-  and Siri label a door by its port (8094 «Hogar 1», 8194 «Hogar 2»), while the app's list and pages name a household by
-  the name its manifest carries (`docs/iphone.md`, «Households»); using that name here is left to a later change.
+  With two households the screen and Siri ask «¿En qué hogar?».
+- **Names:** the «Gasto» key's answers name no household, so the screen, its «Listo» after pairing and Siri name each door
+  by the name the app last read from that door's manifest (`hogar`, the name its pages say; `docs/iphone.md`,
+  «Households»). Each time the app opens a household, after Face ID, it keeps that name beside the keys in their own
+  Keychain item, even before the door's key is paired, so Siri reads it with the iPhone locked; the pairing's own item,
+  which also carries the name, is not read then. A door the app never opened goes by its row in the installations'
+  table: «Hogar 1» for 8094, «Hogar 2» for 8194. A line keeps the name its household went by when it was noted.
 - **Refusals:** `sin-sesion`, `sesion-caducada`, `sesion-revocada`, `nodo-cambio` and `dispositivo-distinto` mean the
   iPhone stopped being paired: the queue is kept, the screen says how many expenses wait and offers pairing again.
 - **Shown:** only the door's own words, «Anotado», «Por revisar» and «Negado», and what happened to the line on the iPhone.
 - **Tested:** `scripts/lib/atajo-gasto-iphone.test.mjs` pins the link and the response fields the app parses, read from
-  finco's own source and door; `ios/FincoCore` tests the queue rules; journey case 15 notes an expense against the real
-  door.
+  finco's own source and door; `ios/FincoCore` tests the queue rules and the names; journey case 15 notes an expense
+  against the real door, and case 16 pairs the key from the phone page under the household's name, then a second
+  household's key as «Hogar 2», and finds «¿En qué hogar?» naming both.
 
 ## Compartir: «Mandar a finco»
 
