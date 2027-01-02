@@ -77,8 +77,9 @@ connection the message flow above stays the way to note an expense.
   `capturada` date, and the door (host and port) and household it was noted in, before it is sent. Lines go only to their
   own door with that door's key, in batches of 50; only results whose `estado` is not `pendiente` leave the queue, the rest
   stay and are resent, which the door takes safely by `id`. A line never moves to another door when the household changes.
-  With two households the screen and Siri ask «¿En qué hogar?»; the door names no household, so the app labels a door by
-  its port (8094 «Hogar 1», 8194 «Hogar 2»).
+  With two households the screen and Siri ask «¿En qué hogar?»; the «Gasto» key's answers name no household, so this screen
+  and Siri label a door by its port (8094 «Hogar 1», 8194 «Hogar 2»), while the app's list and pages name a household by
+  the name its manifest carries (`docs/iphone.md`, «Households»); using that name here is left to a later change.
 - **Refusals:** `sin-sesion`, `sesion-caducada`, `sesion-revocada`, `nodo-cambio` and `dispositivo-distinto` mean the
   iPhone stopped being paired: the queue is kept, the screen says how many expenses wait and offers pairing again.
 - **Shown:** only the door's own words, «Anotado», «Por revisar» and «Negado», and what happened to the line on the iPhone.
