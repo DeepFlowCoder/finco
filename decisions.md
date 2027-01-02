@@ -1053,3 +1053,65 @@ Rejected: opening the other household's ledger directly (it would pass around it
 Rejected: no limit (the risk of confirming an old payment left to whoever taps); asking only since the shared book started (the approved contract would have to carry the book's start date, a new field that goes back to approval).
 
 **GO:** the captain chose «Solo las transferencias de los últimos 60 días» on the review of the bridge, before the merge.
+
+## FC-Entry 155 — the iPhone app opens only the household's phone door, as one more browser behind Face ID
+
+**Amends:** none of the phone door's rules; it adds a native client of that door, `ios/` (`docs/iphone.md`).
+
+finco's iPhone app pairs as one more browser of «Aparatos»: it shows the door's own entry page from the QR or the typed
+code and takes the session cookie the door sets out of a web store that keeps nothing on disk. It keeps that cookie and the
+Mac's tailnet name together as one Keychain item, on this device only, readable only after Face ID with the device
+passcode as fallback, and invalidated when the enrolled faces change. The door, its judge, routes and sessions do not
+change: «Aparatos» revokes the app like any browser, and «Salir» on a door page ends that session and the app forgets it.
+
+Face ID is asked on every start and after five minutes away, and each pass starts a new web store. While the app is not in
+front, a blank window covers it and everything shown over it, so the app switcher's picture holds nothing of the
+household. A door page stays inside the app; an https link the person taps goes to iOS, which opens it in the person's
+browser or in the app that claims it; anything else opens nothing. The app reaches no host but the paired door, and the
+check before the page follows no redirect. It has no analytics and no third-party packages, and App Transport Security
+allows plain http only to `*.ts.net` names. Serving the door over https stays a separate decision.
+
+Rejected: the web view's persistent store (the session would outlive Face ID), the Mac's name in the app's preferences as
+the door the cookie goes to (a changed preference would send the cookie to another host), and opening every link inside
+the app (a page that is not the door's would run inside finco's window).
+
+**GO:** the captain approved the plan these rules come from on a plan card before code.
+
+**Origin of the link rule:** that plan sent a tapped https link to Safari. Handing it to iOS instead, which opens it in
+the person's chosen browser or in the app that claims the link, was settled during the change's independent review by
+an automatic decision setting, which applied the review's recommended answer; the captain did not choose it.
+
+## FC-Entry 156 — «Cancelar» after «Entrar» leaves at once, and a close the app cannot confirm leaves a notice
+
+**Amends:** FC-Entry 155, which did not say what the iPhone app does when the person leaves after «Entrar», before the
+door's answer says whether it opened a session. The door's rules do not change.
+
+«Cancelar» on the entry page goes back to the pairing screen at once, even after «Entrar» was sent. The entry left stays
+alive off screen until the door's answer arrives, for at most 90 seconds: a session that answer brings is closed at the
+door with the app's own «Salir», as a session the Keychain does not take is, and a refusal ends it quietly. When the app
+cannot confirm such a close (the door refused or did not answer «Salir», or no answer it could read came back), it keeps
+a notice above every screen until the person reads it, without replacing a newer attempt. The notice names the Mac and
+the time «Entrar» left, on the iPhone's clock with its zone, and says that «Aparatos» writes «Emparejado» on the Mac's
+clock. It says to revoke a browser row only when it is the only one paired at that moment, and to revoke none when it
+cannot be told apart, since a session nobody uses ends by itself. The notice is kept before «Salir» is sent and when the
+entry is left, so it outlives the app ending, and it carries no cookie. It may sometimes name a session the door did
+close, when the answer that would have said so never reached the iPhone.
+
+Rejected: waiting for the door's answer, or a short deadline, before another entry may open (fewer notices, but leaving
+is delayed), and leaving with nothing kept (the door could keep a session no app holds, and nobody would be told).
+
+**Origin:** this answer was settled during the change's independent review by an automatic decision setting, which
+applied the review's recommended answer; the captain did not choose it.
+
+## FC-Entry 157 — corrects what FC-Entry 155 says a new Face ID enrolment does to the iPhone app's pairing
+
+**Corrects:** FC-Entry 155, which is not edited (the canon is append-only). It says the pairing is invalidated when the
+enrolled faces change. The item is saved with `.biometryCurrentSet` or `.devicePasscode`: Apple documents that a new
+Face ID enrolment invalidates the `.biometryCurrentSet` constraint and that `.or` needs at least one of the two, and it
+does not say whether the device passcode still opens the item after a new enrolment; that has not been observed either.
+What holds is only what Apple states: after a new enrolment, Face ID no longer opens the pairing. The protection does
+not change (Face ID as enrolled now, the device passcode as fallback, on this device only), and an item that no longer
+opens does not revoke the session at the Mac: «Aparatos» does, or the session expires unused.
+
+**Origin:** the change's independent review found that FC-Entry 155 claimed more than Apple documents; this entry
+narrows the claim and adds no rule.

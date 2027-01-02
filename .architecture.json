@@ -13,6 +13,10 @@
     {
       "name": "Delivery",
       "why": "Helps people discover, download and start the packaged app."
+    },
+    {
+      "name": "iPhone",
+      "why": "Runs on the iPhone of someone in the household."
     }
   ],
   "parts": [
@@ -57,6 +61,12 @@
       "path": ".github/pages",
       "about": "Prepare a static site with download links for the available chips.",
       "group": "Delivery"
+    },
+    {
+      "name": "iPhone app",
+      "path": "ios",
+      "about": "Open the Mac's phone door after Face ID, with its session kept in the iPhone's Keychain.",
+      "group": "iPhone"
     }
   ],
   "outside": [
@@ -83,6 +93,10 @@
     {
       "name": "Parents' shared book",
       "about": "Another finco installation on the same Mac, holding the shared book of the administrator's parents; reached only through its own command."
+    },
+    {
+      "name": "iOS",
+      "about": "Face ID, the Keychain and the camera of the iPhone."
     }
   ],
   "links": [
@@ -160,6 +174,144 @@
       "from": "Runtime",
       "to": "Parents' shared book",
       "why": "asks it, through its own command, for the book's state and to note an expense or a sibling's payment"
+    },
+    {
+      "from": "iPhone app",
+      "to": "Runtime",
+      "why": "pairs with the phone door, checks its session and shows its pages"
+    },
+    {
+      "from": "iPhone app",
+      "to": "iOS",
+      "why": "keeps the session behind Face ID and reads the pairing QR"
+    }
+  ],
+  "machines": [
+    {
+      "name": "iPhone app screen",
+      "in": "iPhone app",
+      "about": "What the app shows; it starts on the lock screen when the Keychain holds a pairing, else on the pairing screen.",
+      "states": [
+        "Pairing screen",
+        "Entry page",
+        "Lock screen",
+        "Checking the session",
+        "Door pages",
+        "«Tu Mac no contesta»"
+      ],
+      "moves": [
+        {
+          "from": "Pairing screen",
+          "to": "Entry page",
+          "why": "a read QR or a typed code, once the Keychain can keep a session",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Entry page",
+          "to": "Pairing screen",
+          "why": "«Cancelar», the door's answer to «Entrar» with no session, or a session the Keychain did not take",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Entry page",
+          "to": "«Tu Mac no contesta»",
+          "why": "the entry page does not load",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Entry page",
+          "to": "Lock screen",
+          "why": "the door's session cookie is kept in the Keychain",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Lock screen",
+          "to": "Checking the session",
+          "why": "Face ID reads the kept pairing",
+          "by": "iOS"
+        },
+        {
+          "from": "Lock screen",
+          "to": "Pairing screen",
+          "why": "the Keychain no longer holds the pairing",
+          "by": "iOS"
+        },
+        {
+          "from": "Lock screen",
+          "to": "Pairing screen",
+          "why": "«Emparejar este iPhone otra vez» after a try that failed",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Checking the session",
+          "to": "Door pages",
+          "why": "the door answers that the session lives, or another answer its page explains",
+          "by": "Runtime"
+        },
+        {
+          "from": "Checking the session",
+          "to": "Pairing screen",
+          "why": "the door says the session is closed, expired or not this iPhone's",
+          "by": "Runtime"
+        },
+        {
+          "from": "Checking the session",
+          "to": "«Tu Mac no contesta»",
+          "why": "the Mac does not answer in time, or answers 502, 503 or 504",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Door pages",
+          "to": "Pairing screen",
+          "why": "«Salir», or a page the door refused because the session closed",
+          "by": "Runtime"
+        },
+        {
+          "from": "Door pages",
+          "to": "«Tu Mac no contesta»",
+          "why": "a door page stops answering",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Door pages",
+          "to": "Lock screen",
+          "why": "five minutes away from the app",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Checking the session",
+          "to": "Lock screen",
+          "why": "five minutes away from the app",
+          "by": "iPhone app"
+        },
+        {
+          "from": "«Tu Mac no contesta»",
+          "to": "Lock screen",
+          "why": "five minutes away, while the session waits on the Mac",
+          "by": "iPhone app"
+        },
+        {
+          "from": "«Tu Mac no contesta»",
+          "to": "Entry page",
+          "why": "«Intentar otra vez» for an entry page",
+          "by": "iPhone app"
+        },
+        {
+          "from": "«Tu Mac no contesta»",
+          "to": "Checking the session",
+          "why": "«Intentar otra vez» for the session",
+          "by": "iPhone app"
+        },
+        {
+          "from": "«Tu Mac no contesta»",
+          "to": "Pairing screen",
+          "why": "«Cancelar» for an entry page",
+          "by": "iPhone app"
+        }
+      ],
+      "opens": {
+        "Entry page": "Phone session"
+      }
     }
   ]
 }
