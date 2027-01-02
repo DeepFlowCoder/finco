@@ -148,8 +148,9 @@ the key is its own Keychain item (after first unlock, this device only), the que
 code comes from the «Aparatos» QR, the phone page's «Conectar el atajo «Gasto»» link (taken by the app instead of
 opening Shortcuts), or typed. The rules and their tests are in `docs/atajo-gasto.md`.
 
-Known limit: the queue file has complete file protection, so while the iPhone is locked Siri can read the key but cannot
-write the queue; the intent then says to unlock the iPhone and keeps nothing.
+The queue file is protected until the first unlock after the iPhone starts, the same protection as the «Gasto» key, so Siri
+can keep a line while the iPhone is locked. Before that first unlock it can read neither, and the intent says to unlock
+the iPhone and keeps nothing.
 
 ## The connection
 

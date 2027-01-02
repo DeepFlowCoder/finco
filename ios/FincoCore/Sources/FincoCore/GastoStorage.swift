@@ -19,7 +19,7 @@ public protocol GastoKeyStorage {
     func save(_ ring: GastoKeyring) throws
 }
 
-/// The queue as one file: excluded from backup, complete file protection, replaced whole on every save.
+/// The queue as one file: excluded from backup, protected until the first unlock after the iPhone starts (so Siri can keep a line while it is locked), replaced whole on every save.
 public struct GastoQueueFile: GastoQueueStorage {
     public let url: URL
 
@@ -48,7 +48,7 @@ public struct GastoQueueFile: GastoQueueStorage {
             let folder = url.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             #if canImport(Darwin)
-            try queue.encoded().write(to: url, options: [.atomic, .completeFileProtection])
+            try queue.encoded().write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             #else
             try queue.encoded().write(to: url, options: [.atomic])
             #endif
