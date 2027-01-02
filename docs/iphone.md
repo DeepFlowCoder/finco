@@ -9,7 +9,7 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
 
 - Code: `ios/`, a SwiftUI app for iOS 18 or later, bundle id `io.github.deepflowcoder.finco`, iPhone only. The pure
   logic (pairing, links, the session probe, the outage rules, the away clock) is the `FincoCore` Swift package in
-  `ios/FincoCore`, with its XCTest tests. No third-party package, no analytics, no host but the paired door.
+  `ios/FincoCore`, with its XCTest tests. No third-party package, no analytics, no host but the paired door; the «Gasto» key goes only to the door it was paired with (a line never moves to another one).
 - Project: `ios/project.yml`, generated with XcodeGen by `bash ios/xcodegen/generate.sh <scratch folder>` (the version
   and sha256 it trusts are in `ios/xcodegen/SHA256SUMS`). The `.xcodeproj` is never committed.
 - What the app relies on from the door is pinned in `scripts/lib/app-local/contrato-aparatos.mjs` (`IPHONE_APP`) and
@@ -111,7 +111,7 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
 - Everything else is ignored: an `https` load nobody tapped (a redirect, a script, a frame), plain http to another host,
   the door's name on another port, a blank document as a page of its own, `about:` addresses other than the
   `about:blank` and `about:srcdoc` a page's frames hold, and other schemes such as `shortcuts:`, `mailto:` or `tel:`.
-  The «Conectar el atajo «Gasto»» link of «Anota un gasto» is a `shortcuts:` link, so it does nothing inside the app.
+  The «Conectar el atajo «Gasto»» link of the phone page is a `shortcuts:` link, which the app takes instead of opening Shortcuts: it opens «Anota un gasto» and redeems the pairing code in it, for the paired Mac's own door only.
 - A page's file field opens the iPhone's file picker, so «Tus estados de cuenta» sends PDFs from Files.
 
 ## «Tu Mac no contesta»

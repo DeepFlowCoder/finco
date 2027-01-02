@@ -19,6 +19,8 @@ final class GastoModel {
     /// The household whose key the door refused: pairing again is offered for it.
     private(set) var refusedHome: GastoHome?
     private(set) var busy = false
+    /// False until the queue and keys were read once, so the screen does not show «pair first» for a moment.
+    private(set) var loaded = false
     @ObservationIgnored private let center: GastoCenter
 
     init(center: GastoCenter = Gasto.center) {
@@ -26,6 +28,8 @@ final class GastoModel {
     }
 
     var liveHomes: [GastoHome] { homes.filter(\.live) }
+    /// «Mandar ahora» needs a household whose key the door has not refused and that has expenses waiting.
+    var canResend: Bool { liveHomes.contains { $0.waiting > 0 } }
     var mustChoose: Bool { liveHomes.count > 1 }
     var door: GastoDoor? { mustChoose ? liveHomes.first { $0.id == chosen }?.door : liveHomes.first?.door }
 
@@ -34,6 +38,7 @@ final class GastoModel {
             problem = Copy.gastoCannotKeep
             return
         }
+        loaded = true
         homes = kept.homes
         waiting = kept.waiting
         refusedHome = kept.homes.first { !$0.live && $0.waiting > 0 } ?? kept.homes.first { !$0.live }
@@ -56,9 +61,9 @@ final class GastoModel {
             problem = Copy.gastoNoHome
         case .cannotKeep:
             problem = Copy.gastoCannotKeep
-        case .queued(let report, let count):
+        case .queued(let report, _):
             text = ""
-            show(report, waiting: count, door: door)
+            show(report, door: door)
         }
         await refresh()
     }
@@ -75,7 +80,7 @@ final class GastoModel {
         }
         await refresh()
         for (door, report) in reports.sorted(by: { $0.key.port < $1.key.port }) {
-            show(report, waiting: homes.first { $0.door == door }?.waiting ?? 0, door: door)
+            show(report, door: door)
         }
         if reports.isEmpty { status = Copy.gastoNothingWaits }
     }
@@ -112,8 +117,8 @@ final class GastoModel {
         switch result.answer {
         case .paired:
             if result.kept {
-                status = Copy.gastoPaired(target.door.household)
-                if let flush = result.flush { show(flush, waiting: 0, door: target.door) }
+                if let flush = result.flush { show(flush, door: target.door) }
+                if problem == nil, !readOnly { status = Copy.gastoPaired(target.door.household) }
             } else {
                 problem = Copy.gastoPairNotKept
             }
@@ -132,12 +137,12 @@ final class GastoModel {
         readOnly = false
     }
 
-    private func show(_ report: GastoFlushReport, waiting count: Int, door: GastoDoor) {
+    private func show(_ report: GastoFlushReport, door: GastoDoor) {
         results += report.settled.compactMap { settled in settled.word.map { "\($0.rawValue): \(settled.line.texto)" } }
         switch report.end {
         case .empty: break
-        case .noAnswer, .kept, .cannotSave: status = Copy.gastoSaved(max(count, 1))
-        case .notPaired: problem = Copy.gastoNotPaired(home: door.household, waiting: max(count, 1))
+        case .noAnswer, .kept, .cannotSave: status = Copy.gastoSavedNote
+        case .notPaired: problem = Copy.gastoNotPairedNote(home: door.household)
         case .readOnly: readOnly = true
         }
     }

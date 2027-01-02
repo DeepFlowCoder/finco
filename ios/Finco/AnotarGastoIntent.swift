@@ -42,7 +42,10 @@ struct AnotarGastoIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let center = Gasto.center
-        let live = await center.homes()?.homes.filter(\.live) ?? []
+        guard let kept = await center.homes() else {
+            return .result(dialog: IntentDialog(stringLiteral: Copy.gastoCannotKeep))
+        }
+        let live = kept.homes.filter(\.live)
         let home: GastoHome
         switch live.count {
         case 0:

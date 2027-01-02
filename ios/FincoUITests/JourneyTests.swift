@@ -458,7 +458,7 @@ final class JourneyTests: XCTestCase {
         let stopped = app.staticTexts["gasto-problem"]
         XCTAssertTrue(stopped.waitForExistence(timeout: doorAndWebKit), "a refused key says the iPhone stopped being paired")
         XCTAssertTrue(stopped.label.contains("dejó de estar emparejado"), stopped.label)
-        XCTAssertTrue(stopped.label.contains("espera 1 gasto"), "and how many expenses wait: \(stopped.label)")
+        XCTAssertFalse(stopped.label.contains("espera"), "the count is in its own line, once: \(stopped.label)")
         XCTAssertEqual(app.staticTexts["gasto-waiting"].label, "En este iPhone espera 1 gasto.")
         XCTAssertEqual(app.staticTexts["gasto-pair-title"].label, "Emparejar otra vez", "and offers pairing again")
         keep("39-gasto-refused-key-kept")
@@ -497,6 +497,7 @@ final class JourneyTests: XCTestCase {
     /// Return sends the line, as Siri's phrase does through the same queue.
     private func note(_ text: String) {
         let field = app.textFields["gasto-text"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the screen offers the expense field once it holds a key")
         field.tap()
         field.typeText(text + "\n")
     }

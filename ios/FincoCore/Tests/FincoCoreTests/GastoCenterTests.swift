@@ -22,6 +22,8 @@ final class GastoCenterTests: XCTestCase {
         var script: (GastoDoor, String, String?, [String]) -> GastoTransportAnswer
         var posts: [(door: GastoDoor, path: String, key: String?, ids: [String])] = []
         var queueAtPost: [Int] = []
+        /// A door that takes a moment to answer, so a second note can start while the first waits for it.
+        var slow = false
         let memory: Memory
         init(_ memory: Memory, _ script: @escaping (GastoDoor, String, String?, [String]) -> GastoTransportAnswer) {
             self.memory = memory
@@ -31,6 +33,7 @@ final class GastoCenterTests: XCTestCase {
             let ids = (((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["lineas"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
             posts.append((door, path, key, ids))
             queueAtPost.append(memory.queue.count)
+            if slow { try? await Task.sleep(nanoseconds: 100_000_000) }
             return script(door, path, key, ids)
         }
     }
@@ -159,10 +162,16 @@ final class GastoCenterTests: XCTestCase {
     func testTwoNotesAtOnceBothReachTheQueue() async {
         let memory = Memory()
         memory.ring.set(key: "uno", for: first)
-        let (center, _) = center(memory) { _, _, _, _ in .none }
+        var answers = 0
+        let (center, doors) = center(memory) { door, path, key, ids in
+            answers += 1
+            return answers == 1 ? self.settle("anotado")(door, path, key, ids) : .none
+        }
+        doors.slow = true
         async let a = center.note("1 café", in: first)
         async let b = center.note("2 café", in: first)
         _ = await (a, b)
-        XCTAssertEqual(Set(memory.queue.lines.map(\.texto)), ["1 café", "2 café"])
+        XCTAssertEqual(doors.posts.count, 2)
+        XCTAssertEqual(memory.queue.count, 1, "the first note settled and the second, which the door never answered, is still kept")
     }
 }

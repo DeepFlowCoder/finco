@@ -81,7 +81,7 @@ connection the message flow above stays the way to note an expense.
   its port (8094 «Hogar 1», 8194 «Hogar 2»).
 - **Refusals:** `sin-sesion`, `sesion-caducada`, `sesion-revocada`, `nodo-cambio` and `dispositivo-distinto` mean the
   iPhone stopped being paired: the queue is kept, the screen says how many expenses wait and offers pairing again.
-- **Shown:** only the door's own words, «Anotado» and «Por revisar».
+- **Shown:** only the door's own words, «Anotado», «Por revisar» and «Negado», and what happened to the line on the iPhone.
 - **Tested:** `scripts/lib/atajo-gasto-iphone.test.mjs` pins the link and the response fields the app parses, read from
   finco's own source and door; `ios/FincoCore` tests the queue rules; journey case 15 notes an expense against the real
   door.

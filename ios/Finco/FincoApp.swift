@@ -44,7 +44,7 @@ struct RootView: View {
                 }
         }
         .sheet(isPresented: Bindable(model).gastoOpen) {
-            GastoScreen(model: model.gasto, close: { model.gastoOpen = false })
+            GastoScreen(model: model.gasto, suggestedHost: model.suggestedHost, close: { model.gastoOpen = false })
         }
         .overlay(alignment: .topLeading) {
             if TestMode.on {

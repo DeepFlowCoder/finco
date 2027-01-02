@@ -67,6 +67,8 @@ enum Copy {
     static let gastoPairHelp = "En «Aparatos» de tu Mac pulsa «Emparejar el atajo «Gasto»» y escanea su QR, o escribe su código. La llave solo puede anotar gastos."
     static let gastoScan = "Escanear el QR de «Gasto»"
     static let gastoPairAgain = "Emparejar otra vez"
+    static let gastoPairNow = "Emparejar"
+    static let gastoPairOpen = "Emparejar otro hogar"
     static let gastoNotACode = "Ese código no es del atajo «Gasto». Usa el QR de «Emparejar el atajo «Gasto»» en «Aparatos»."
     static let gastoPairFailed = "No se pudo emparejar. Pide otro código en «Aparatos» e inténtalo de nuevo."
     static let gastoPairNotKept = "Este iPhone no pudo guardar la llave y el código ya se usó. Pide otro en «Aparatos»."
@@ -76,9 +78,12 @@ enum Copy {
     static func gastoWaiting(_ count: Int) -> String {
         count == 1 ? "En este iPhone espera 1 gasto." : "En este iPhone esperan \(count) gastos."
     }
-    static func gastoSaved(_ count: Int) -> String {
-        "Guardado en este iPhone. Se manda cuando tu Mac conteste. \(gastoWaiting(count))"
+    /// The screen shows the count once, in its own line; Siri has no such line, so its words carry it.
+    static let gastoSavedNote = "Guardado en este iPhone. Se manda cuando tu Mac conteste."
+    static func gastoNotPairedNote(home: String) -> String {
+        "Este iPhone dejó de estar emparejado con finco en \(home). Empareja otra vez y se mandan."
     }
+    static func gastoSaved(_ count: Int) -> String { "\(gastoSavedNote) \(gastoWaiting(count))" }
     static func gastoNotPaired(home: String, waiting: Int) -> String {
         "Este iPhone dejó de estar emparejado con finco en \(home). \(gastoWaiting(waiting)) Empareja otra vez y se mandan."
     }
