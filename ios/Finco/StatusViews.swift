@@ -1,3 +1,4 @@
+import FincoCore
 import SwiftUI
 
 struct LockView: View {
