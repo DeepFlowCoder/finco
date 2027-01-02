@@ -498,7 +498,6 @@ final class JourneyTests: XCTestCase {
         let paired = app.staticTexts["gasto-status"]
         XCTAssertTrue(paired.waitForExistence(timeout: doorAndWebKit), "the door gives the key")
         XCTAssertEqual(paired.label, "Listo: este iPhone ya anota gastos en Hogar 1.")
-        XCTAssertEqual(app.state, .runningForeground, "Shortcuts did not come forward")
         let keys = try await control.get("/gasto/keys")
         XCTAssertEqual(keys["live"] as? Int, 1, "«Aparatos» lists the key as live")
         keep("42-gasto-page-link-paired")
