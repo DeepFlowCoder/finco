@@ -25,8 +25,8 @@ export function personasDelHogar(ctx) {
 
 export const nombreDelHogar = (personas) => { const t = personas.find((p) => p.persona === "titular"); return t ? `Hogar de ${t.nombre}` : NOMBRE_SIN_PERSONAS; };
 
-/** The name this request's pages say: at the Mac, the one on the Mac's list of households, as the window's header says it. */
-export const nombreEnEstaPuerta = (ctx, personas) => (ctx?.via !== "hogar" && ctx?.raiz ? nombreDelHogarEnLaMac(ctx.raiz) : null) ?? nombreDelHogar(personas);
+/** The name this household's pages say, at the Mac and on the phone alike: the one on the Mac's list of households, or, before it is listed, «Hogar de <owner>». */
+export const nombreEnEstaPuerta = (ctx, personas) => (ctx?.raiz ? nombreDelHogarEnLaMac(ctx.raiz) : null) ?? nombreDelHogar(personas);
 
 /** The person behind this request: `titular:mac`, `hijo:d-3` → `titular` / `hijo` (any id the household lists). A request with no identity is the Mac's owner. */
 export const personaDePeticion = (ctx) => /^([a-z][a-z0-9-]{0,31}):/.exec(ctx.quien ?? "")?.[1] ?? "titular";

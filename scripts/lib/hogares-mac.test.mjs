@@ -74,7 +74,7 @@ test("the header names the household from the Mac-level list and leads to «Tus 
   assert.doesNotMatch(telefono.cuerpo, /<!--fc-hogar-->/, "the mark never reaches a page");
 });
 
-test("«Tus tarjetas» at the Mac names the household as the header does, a shared book too; on the phone it keeps the name its people give it", async () => {
+test("«Tus tarjetas» at the Mac names the household as the header does, a shared book too; the phone says the same name", async () => {
   const m = unaMac();
   const config = configuracionHogar({ hogar: true, raiz: m.raiz, "tailnet-host": "mac-sint.ejemplo.invalid" });
   await sembrarHogar(config.rutas.db, { raiz: fileURLToPath(new URL("../../", import.meta.url)).replace(/\/$/, ""), variante: "vacio" });
@@ -85,7 +85,7 @@ test("«Tus tarjetas» at the Mac names the household as the header does, a shar
   assert.deepEqual([barra(mac.cuerpo), cabeza(mac.cuerpo)?.[3]], ["Casa propia sint", "Casa propia sint"]);
   const telefono = await m.pedir("GET", RUTAS.tarjetas, { rutas: config.rutas, via: "hogar", quien: "titular:d-1" });
   assert.equal(telefono.codigo, 200, telefono.cuerpo.slice(0, 300));
-  assert.equal(barra(telefono.cuerpo), "Hogar de Capitán sintético");
+  assert.equal(barra(telefono.cuerpo), "Casa propia sint", "the phone names the household as the Mac does");
   const libro = unaMac();
   iniciarLibro(contextoDelHogar(libro.raiz), { persona: "titular", via: "mac" });
   registrarInstalacion(libro.lista, { carpeta: libro.raiz, nombre: "Casa padres sint", fila: 1 });
@@ -112,8 +112,7 @@ test("whoever administers at the Mac sees the Mac's other household with «Abrir
     assert.deepEqual(hogaresDe(r.cuerpo), [], JSON.stringify(ctx));
     assert.doesNotMatch(r.cuerpo, /Casa padres sint|cambiarhogar|Crear otro hogar/, JSON.stringify(ctx));
     assert.match(r.cuerpo, /Capitán sintético<\/b><span class="tj-rol" data-rol="capitan">Administra</, "this household's people are still there");
-    const nombre = ctx.via === "hogar" ? "Hogar de Capitán sintético" : "Casa propia sint";
-    assert.match(r.cuerpo, new RegExp(`<h2 class="tj-titulo">${nombre}</h2>`), "at the Mac the card names the household as the header does");
+    assert.match(r.cuerpo, /<h2 class="tj-titulo">Casa propia sint<\/h2>/, "the card names the household as the header does, on the phone too");
   }
 });
 

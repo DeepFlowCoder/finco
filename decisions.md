@@ -1115,3 +1115,19 @@ opens does not revoke the session at the Mac: «Aparatos» does, or the session 
 
 **Origin:** the change's independent review found that FC-Entry 155 claimed more than Apple documents; this entry
 narrows the claim and adds no rule.
+
+## FC-Entry 158 — amends FC-Entry 155: the iPhone app keeps one Keychain item per household, each behind its own door
+
+**Amends:** FC-Entry 155, which is not edited (the canon is append-only). It says the app keeps one Keychain item. A Mac
+can run two households, each on its own door (8094 and 8194) with its own session cookie (`hogar_sesion`,
+`hogar_sesion_2`), so the app keeps one item per household: the account is the door's id (host and port), the value is
+that door's host and port with its session (the cookie's name follows from the port's row), and the label is the household's name as its door's manifest
+says it, read without Face ID so the list of households asks nothing. The protection does not change: each item opens
+with Face ID as enrolled now or the device passcode, on this iPhone only. Opening a household asks its own Face ID; a
+web view of one household never holds another's session; removing a pairing removes only that household's item.
+Which ports and cookie names exist is the closed row table of `instalaciones-hogar.mjs`, mirrored in the app's
+`DoorContract` and pinned by `aparatos-iphone.test.mjs`; the QR never chooses a cookie name. An iPhone that paired
+under the first version kept one unnamed item, which the app deletes at the next pairing: it pairs once more.
+
+**Origin:** part `iphone-un-hogar-por-puerta` of the approved plan for several households on one Mac; the independent
+review asked for this entry.

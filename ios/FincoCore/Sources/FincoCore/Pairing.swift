@@ -18,21 +18,22 @@ public struct PairingTarget: Equatable {
 }
 
 public enum Pairing {
-    /// The «Aparatos» QR holds `http://<mac>.<tailnet>.ts.net:8094/entrar?codigo=<code>`. Anything else is not it.
+    /// The «Aparatos» QR holds `http://<mac>.<tailnet>.ts.net:<door port>/entrar?codigo=<code>`, the port being one of the
+    /// households' rows. Anything else is not it.
     public static func parseQR(_ payload: String) throws -> PairingTarget {
         guard let parts = URLComponents(string: payload.trimmingCharacters(in: .whitespacesAndNewlines)),
               parts.scheme?.lowercased() == DoorContract.scheme, parts.path == DoorContract.entryPath,
-              parts.port == DoorContract.port, parts.user == nil, parts.password == nil, parts.fragment == nil,
+              let port = parts.port, parts.user == nil, parts.password == nil, parts.fragment == nil,
               let host = parts.host, let items = parts.queryItems, items.count == 1,
               items[0].name == DoorContract.codeField, let code = items[0].value
         else { throw PairingError.notFincoCode }
-        guard let door = try? validDoor(host) else { throw PairingError.notFincoCode }
+        guard let door = try? validDoor(host, port: port) else { throw PairingError.notFincoCode }
         guard let normalized = try? normalizeCode(code) else { throw PairingError.notFincoCode }
         return PairingTarget(door: door, code: normalized)
     }
 
-    /// The typed code and the Mac's address. The address may be the bare name, the name with `:8094`, or the entry
-    /// address «Aparatos» writes under the QR (`http://<name>:8094/entrar`).
+    /// The typed code and the Mac's address. The address may be the bare name (the first household's door), the name
+    /// with a household's door port, or the entry address «Aparatos» writes under the QR (`http://<name>:<port>/entrar`).
     public static func typed(code: String, address: String) throws -> PairingTarget {
         let normalized = try normalizeCode(code)
         return PairingTarget(door: try door(fromAddress: address), code: normalized)
@@ -53,17 +54,16 @@ public enum Pairing {
         if !address.contains("://") { address = "\(DoorContract.scheme)://\(address)" }
         guard let parts = URLComponents(string: address),
               parts.scheme?.lowercased() == DoorContract.scheme,
-              parts.port == nil || parts.port == DoorContract.port,
               parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
               ["", "/", DoorContract.entryPath].contains(parts.path),
               let host = parts.host
         else { throw PairingError.invalidAddress }
-        return try validDoor(host)
+        return try validDoor(host, port: parts.port ?? DoorContract.ports[0])
     }
 
     /// The Mac's full tailnet name: the machine in front of the tailnet's name in `ts.net`, the only names the app may
-    /// reach over http (its App Transport Security exception).
-    public static func validDoor(_ text: String) throws -> Door {
+    /// reach over http (its App Transport Security exception), and the port of one of the households' doors.
+    public static func validDoor(_ text: String, port: Int = DoorContract.ports[0]) throws -> Door {
         let host = text.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
         let label = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
         guard host.count <= 253, host.range(of: "^\(label)(\\.\(label))+$", options: .regularExpression) != nil else {
@@ -71,6 +71,7 @@ public enum Pairing {
         }
         let labels = host.split(separator: ".")
         guard labels.count >= 4, labels.suffix(2) == ["ts", "net"] else { throw PairingError.invalidAddress }
-        return Door(host: host)
+        guard let door = Door(host: host, port: port) else { throw PairingError.invalidAddress }
+        return door
     }
 }

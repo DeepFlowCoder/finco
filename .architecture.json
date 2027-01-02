@@ -277,6 +277,24 @@
         },
         {
           "from": "Door pages",
+          "to": "Lock screen",
+          "why": "another household chosen in the app's own list: its own pairing opens with its own Face ID",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Door pages",
+          "to": "Pairing screen",
+          "why": "«Emparejar otro hogar» in the app's own list",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Pairing screen",
+          "to": "Lock screen",
+          "why": "«Volver a mi hogar» while another household is paired",
+          "by": "iPhone app"
+        },
+        {
+          "from": "Door pages",
           "to": "«Tu Mac no contesta»",
           "why": "a door page stops answering",
           "by": "iPhone app"

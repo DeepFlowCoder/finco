@@ -20,17 +20,22 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
 ## Pairing
 
 1. On the Mac, «Aparatos» → «Emparejar un aparato de <persona>» shows a QR and an 8-character code. The QR carries
-   `http://<the Mac's tailnet name>:8094/entrar?codigo=<code>`; the window lasts two minutes and the code is single-use.
+   `http://<the Mac's tailnet name>:<the household's door port>/entrar?codigo=<code>` (8094 for the first household,
+   8194 for the second); the window lasts two minutes and the code is single-use.
 2. In the app, «Escanear el código» reads that QR with the camera. Or the person types the code (with or without its
    dash, in any case) and the Mac's tailnet name; the field starts with the last name used, a suggestion kept in the
    app's settings and never the name the session is sent to.
-3. The app accepts only a door it may reach: http, port 8094 and a `*.ts.net` name, with a code of the door's alphabet.
-   Anything else is refused on the pairing screen before anything opens. So is an iPhone without a passcode, which
-   could not keep the session: the door would spend the code and list a browser no app holds. Before the entry page
-   opens, the app removes any earlier pairing from the Keychain; when the Keychain keeps it, the pairing screen says so
-   and no code is spent. Port 8094 and the cookie below are the first household's row of
-   `scripts/lib/instalaciones-hogar.mjs`; a second household's door on the same Mac (port 8194, its own cookie) is not
-   one the app pairs with yet.
+3. The app accepts only a door it may reach: http, a `*.ts.net` name, a port that is a row of the installations'
+   closed table and a code of the door's alphabet. Anything else is refused on the pairing screen before anything
+   opens. So is an iPhone without a passcode, which could not keep the session: the door would spend the code and list
+   a browser no app holds. Before the entry page opens, the app removes any earlier pairing of that same door from the
+   Keychain (never another household's); when the Keychain keeps it, the pairing screen says so and no code is spent.
+   The rows are `FILAS_DE_HOGAR` in `scripts/lib/instalaciones-hogar.mjs`, mirrored as `DoorContract.ports` and
+   `DoorContract.cookies` (row N is the Nth of each) and in `IPHONE_APP.ports` and `IPHONE_APP.cookies`;
+   `scripts/lib/aparatos-iphone.test.mjs` fails when the three differ and proves a second household's real door draws
+   its QR on its row's port and sets its row's cookie. The QR names the port; the cookie's name comes from the table,
+   never from the QR. A typed address without a port is the first household's door; for the second, type
+   `<name>:8194` or scan its QR.
 4. The app opens the door's own entry page in a web view with a non-persistent store, the code already in its field.
    The person taps «Entrar». The door answers with its session cookie (`hogar_sesion`) and a redirect to «Tus
    tarjetas» (`/tarjetas`), the page the door opens a phone on; the app cancels that redirect, takes the cookie out of
@@ -56,8 +61,8 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
 
 ## Session
 
-- The cookie is the pairing's one credential. It sits in the Keychain together with the Mac's tailnet name, as one
-  value, behind `.biometryCurrentSet` with the device passcode as the fallback, accessible only when a passcode is set
+- The cookie is the pairing's one credential. It sits in the Keychain together with the door (the Mac's tailnet name
+  and the door's port) as one value, in one item for each household, behind `.biometryCurrentSet` with the device passcode as the fallback, accessible only when a passcode is set
   and on this iPhone only: no backup and no other device reads it. Apple documents that a new Face ID enrolment
   invalidates the `.biometryCurrentSet` constraint, and that `.or` needs only one of the two; it does not say whether
   the passcode still opens the item after a new enrolment, and that has not been observed. An item that no longer
@@ -74,6 +79,37 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
   and drops the pairing from the Keychain, and when the Keychain keeps it the screen says so (the next pairing removes
   it before it spends a code). In «Aparatos» the closed session stays as a revoked row. A page that only goes to the
   entry page while its session lives is stopped there and ends nothing.
+
+## Households
+
+A Mac can hold two households, each its own installation with its own door (port 8094 and 8194), its own session cookie
+(`hogar_sesion`, `hogar_sesion_2`) and its own people. The iPhone pairs with each one separately.
+
+- Each pairing is its own Keychain item, named by its door (`<Mac's name>:<port>`), behind the same Face ID rule, holding
+  the door's host and port and the cookie. The item's label holds the household's name so the list can show
+  the pairings without asking Face ID. The name is the one the door's pages say for the household (the Mac's own name for it, or «Hogar de <owner>»
+  before it is listed), carried in the web manifest under `hogar` (`householdField`, the same answer the session check
+  reads), so no extra request is made and the page, the list and the notes say one name: a household is called «finco» or
+  «finco 2» until that check says the name, and the label follows it. The manifest's `name` stays the installed web app's. The one item of the first version of the app, which named no door, is not read
+  as a household's and is dropped when the next pairing is kept.
+- The app draws no bar of its own: «Tus tarjetas» names the household with its own link («name ▾», to «Tus hogares»),
+  and the app answers that link (`Door.isHouseholds`, a main-frame GET of `/hogares`) with its own list instead of the
+  door's page, which on a phone lists only its own household. The list names this iPhone's pairings, when there is more
+  than one, and «Emparejar otro hogar»; with one pairing it shows the open household as a plain row, nothing to choose, and «Emparejar otro hogar». No door lists another
+  household and the app never asks one: the list is what the Keychain keeps. The list's «Personas de este hogar» loads the door's own «Tus hogares» page once for the open household (its people and
+  roles); any other request for that page is the list again. Only «Tus tarjetas» and the door's «Tus hogares» page (under «Hogar actual») name the household; other pages name none.
+- Choosing another household locks the app's page, asks Face ID and opens that household's own session. Its web view is a
+  new one with its own non-persistent store, so the cookie of one household never reaches another's page. The app's own
+  requests (the session check, «Salir») go to the door that opened the session: `SessionCheck.send` sends the cookie only where `Door.contains` says the
+  address is that door's, by scheme, host and port.
+- «Emparejar otro hogar» opens the pairing screen, which offers «Volver a mi hogar» while any household is paired. A
+  new pairing becomes the household the app opens next.
+- Removing a pairing is «Salir» on its pages (or the lock's «Emparejar este iPhone otra vez»): it ends only that
+  household's session and Keychain item. The others stay paired and signed in.
+- Offline expenses (the «Gasto» queue) are not here yet: the queue is FINC-364's and has not merged. When it does, each
+  queued line must carry the door's host and port it was noted for and go only there, with that door's «Gasto» key;
+  switching household never moves a line. A shared book (the parents') rejects the «Gasto» routes, so it offers no
+  offline line and is never a choice of «¿En qué hogar?»; only a household whose door takes «Gasto» is asked there.
 
 ## Face ID
 
@@ -154,7 +190,7 @@ the iPhone and keeps nothing.
 
 ## The connection
 
-The door stays http on port 8094 inside Tailscale (`docs/atajo-gasto.md`): Tailscale encrypts the traffic between the
+The door stays http on its household's port (8094 or 8194) inside Tailscale (`docs/atajo-gasto.md`): Tailscale encrypts the traffic between the
 iPhone and the Mac. The app's App Transport Security allows plain http only to `*.ts.net` names, in Debug and Release
 alike; every other host keeps the https rule. Serving the door over https is a separate question, not decided here.
 
@@ -208,11 +244,11 @@ Xcode or a Mac for it. The app reaches testers only through the internal group �
 ## How it is tested
 
 - `swift test --package-path ios/FincoCore`: the pure rules.
-- `node --test scripts/lib/aparatos-iphone.test.mjs`: the door contract, against finco's real door handler.
+- `node --test scripts/lib/aparatos-iphone.test.mjs`: the door contract, against finco's real door handler, for both households' rows.
 - `node --test scripts/lib/testflight.test.mjs`: the App Store Connect module (token, one host, build numbers, renewal,
   waiting for processing) against a fake API, and the opaque icon.
 - `.github/workflows/ios.yml`, on every pull request and push to `main`: the FincoCore tests, an ad hoc signed
-  simulator build, and a journey of sixteen cases (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone
+  simulator build, and a journey of seventeen cases (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone
   door with an invented household. `tests/herramientas/iphone-test-host.mjs` runs that door and stands in for
   `tailscale serve` on the invented tailnet name `maquina-sint.tail0000.ts.net`, which the workflow points at the
   runner's loopback, so the journey goes through the same App Transport Security exception as a Release build. The
@@ -296,6 +332,13 @@ Xcode or a Mac for it. The app reaches testers only through the internal group �
     wait five minutes away: on a page, during Face ID and while the test host holds the session check, whose late
     answer, the door's own for a live session, opens nothing; each return lifts the cover once, over the lock screen
     with no door page in a window, before Face ID is asked.
+  - `test17TwoHouseholdsOnTwoDoors` starts a second invented household on the same invented Mac (`/second/start` of the
+    test host: its own folder, people and ledger, row 2's door 8194 and cookie, and a stand-in of its own), pairs it from
+    the app's list («Emparejar otro hogar», opened from the page's own household link) by its own code and address, checks that
+    the app draws no bar, that the list shows exactly the two pairings (and only the open one, as a plain row, with one), that a start with both
+    pairings lists each under the name its door said, that each opens with its own Face ID
+    and session, that each door's «Aparatos» lists one live browser, and that «Salir» in the second revokes only its
+    session while the first stays paired and live.
 
   The workflow requires every case to have run and passed, in that order, and their named screenshots to exist; they,
   the app switcher's pictures, the whole `xcodebuild` log, its output and errors both, the test host's log with how

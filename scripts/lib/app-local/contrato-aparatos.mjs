@@ -33,13 +33,18 @@ export const RUTAS_APARATOS = Object.freeze({
 export const IPHONE_APP = Object.freeze({
   // The door stays http inside the tailnet (docs/atajo-gasto.md); https is a separate decision.
   scheme: "http",
-  port: 8094,
+  // The closed row table of `FILAS_DE_HOGAR` (instalaciones-hogar.mjs), which this file cannot import: row N is `ports[N - 1]`
+  // and `cookies[N - 1]`. The QR names the door's port; the app reads the row's cookie name from this table and never from the
+  // QR, so a QR cannot make the app send a session under a name the door does not use. `aparatos-iphone.test.mjs` proves both.
+  ports: Object.freeze([8094, 8194]),
   entryPath: "/entrar",
   codeField: "codigo",
   codeLength: 8,
   codeAlphabet: "ABCDEFGHJKMNPQRSTUVWXYZ23456789",
-  cookie: "hogar_sesion",
+  cookies: Object.freeze(["hogar_sesion", "hogar_sesion_2"]),
   home: "/tarjetas",
+  // The page's own «Tus hogares» link (`RUTAS_TARJETAS.hogares`): the app answers it with its own list of this iPhone's pairings.
+  households: "/hogares",
   // «Salir» on a page, and the app's own when the Keychain did not take a new session: the door revokes it there.
   signOut: "/salir",
   // The door's answer once it closed the session: a redirect to the entry page. Anything else, or no answer, leaves the
@@ -47,6 +52,8 @@ export const IPHONE_APP = Object.freeze({
   signOutStatus: 303,
   // A fixed, small answer behind the session: 200 while the session lives, the denial page once it does not.
   probe: RUTAS_APARATOS.manifiesto,
+  // The member of that manifest that holds the household's name as the door's pages say it: the one name the app's list and notes use.
+  householdField: "hogar",
   deniedStatus: 403,
   deniedPrefix: "No se pudo entrar (",
   // The session judge's refusals that only pairing again can mend; any other refusal shows the door's own page.

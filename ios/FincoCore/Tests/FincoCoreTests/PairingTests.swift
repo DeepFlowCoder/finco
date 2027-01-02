@@ -14,6 +14,17 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(target.entry.absoluteString, "http://maquina-sint.tail0000.ts.net:8094/entrar?codigo=ABCDEFGH")
     }
 
+    // Intent (docs/iphone.md, «Pairing»): the QR names the household's door port, and the port is one of the rows.
+    func testTheSecondHouseholdsQRNamesItsOwnDoor() throws {
+        let target = try Pairing.parseQR("http://maquina-sint.tail0000.ts.net:8194/entrar?codigo=abcdefgh")
+        XCTAssertEqual(target.door, Door(host: "maquina-sint.tail0000.ts.net", row: 2))
+        XCTAssertNotEqual(target.door, try Pairing.parseQR(qr).door, "one Mac, two doors")
+        XCTAssertEqual(target.door.port, 8194)
+        XCTAssertEqual(target.door.cookieName, "hogar_sesion_2")
+        XCTAssertEqual(target.entry.absoluteString, "http://maquina-sint.tail0000.ts.net:8194/entrar?codigo=ABCDEFGH")
+        XCTAssertEqual(try Pairing.door(fromAddress: "maquina-sint.tail0000.ts.net:8194"), target.door)
+    }
+
     func testOtherQRsAreNotABrowserPairing() {
         let refused = [
             // The «Gasto» shortcut's QR from the same screen: a key for the shortcut, never a browser session.
@@ -21,6 +32,8 @@ final class PairingTests: XCTestCase {
             "https://maquina-sint.tail0000.ts.net:8094/entrar?codigo=abcdefgh",
             "http://maquina-sint.tail0000.ts.net/entrar?codigo=abcdefgh",
             "http://maquina-sint.tail0000.ts.net:8095/entrar?codigo=abcdefgh",
+            "http://maquina-sint.tail0000.ts.net:8195/entrar?codigo=abcdefgh",
+            "http://maquina-sint.tail0000.ts.net:8096/entrar?codigo=abcdefgh",
             "http://maquina-sint.tail0000.ts.net:8094/entrar?codigo=abcdefgh&otro=1",
             "http://maquina-sint.tail0000.ts.net:8094/entrar?codigo=abcdefgh#x",
             "http://alguien:@maquina-sint.tail0000.ts.net:8094/entrar?codigo=abcdefgh",
@@ -58,7 +71,7 @@ final class PairingTests: XCTestCase {
 
     func testAnAddressTheDoorDoesNotAnswerOnIsRefused() {
         for address in ["maquina-sint", "maquina-sint.local", "tail0000.ts.net", "https://maquina-sint.tail0000.ts.net",
-                        "maquina-sint.tail0000.ts.net:443", "http://maquina-sint.tail0000.ts.net:8094/tablero",
+                        "maquina-sint.tail0000.ts.net:443", "maquina-sint.tail0000.ts.net:8195", "http://maquina-sint.tail0000.ts.net:8094/tablero",
                         "http://yo:@maquina-sint.tail0000.ts.net:8094", "maquina-sint.tail0000.ts.net:8094/entrar?codigo=x", ""] {
             XCTAssertThrowsError(try Pairing.door(fromAddress: address), address) {
                 XCTAssertEqual($0 as? PairingError, .invalidAddress, address)

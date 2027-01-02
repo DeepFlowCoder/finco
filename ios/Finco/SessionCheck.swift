@@ -6,12 +6,19 @@ import Foundation
 enum SessionCheck {
     /// Does the session still live? Asked before any page shows.
     static func run(door: Door, cookie: String) async -> ProbeResult {
+        await probe(door: door, cookie: cookie).result
+    }
+
+    /// The same check, and the household's name as its door's manifest says it when the session lives.
+    static func probe(door: Door, cookie: String) async -> (result: ProbeResult, name: String?) {
         let wait = TestMode.checkTimeout ?? 15
         var request = URLRequest(url: door.probe, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: wait)
         request.setValue(door.cookieHeader(value: cookie), forHTTPHeaderField: "Cookie")
         // No answer at all, whatever the reason: the screen that says what to check.
-        guard let (data, answer) = await send(request, to: door, wait: wait) else { return .outage }
-        return SessionProbe.classify(status: answer.statusCode, body: String(decoding: data, as: UTF8.self))
+        guard let (data, answer) = await send(request, to: door, wait: wait) else { return (.outage, nil) }
+        let body = String(decoding: data, as: UTF8.self)
+        let result = SessionProbe.classify(status: answer.statusCode, body: body)
+        return (result, result == .alive ? Household.name(inManifest: body) : nil)
     }
 
     /// The door's own «Salir» for this session, as the page's form sends it. True only when the door's answer says it

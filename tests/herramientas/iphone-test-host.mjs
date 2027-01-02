@@ -48,6 +48,11 @@
 //                           journey sees those boundaries without changing a page of the household: { lab }. Turning
 //                           it on starts its counts again.
 //   /lab                    { redirected, followed }, the redirects the app received and the requests that followed one
+//   /second/start           a second invented household on the same Mac, on row 2's names (door 8194, cookie
+//                           `hogar_sesion_2`), with its own stand-in; /reset and /second/stop end it: { second, name }
+//   /second/pair            «Aparatos» of that household opens a browser pairing: { url, code }, the QR naming door 8194
+//   /second/devices         that household's browser rows: { rows: [{ id, persona, estado, motivo, creada }] }
+//   /second/stop            the second household's door and stand-in end, its folder goes: { second }
 //   /page/end?pid=…         ends the app's page's web content process, which the test build names, as iOS ends a
 //                           page: { ended }, that process id; it refuses, ending nothing, for any other process
 //
@@ -59,7 +64,7 @@ import { LIBRO_DE_PRUEBA } from "./hogar-de-prueba.mjs";
 process.env.TZ = "America/Mexico_City";
 
 import { spawn, execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, createWriteStream } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -126,7 +131,7 @@ const { RUTAS } = await import("../../scripts/lib/app-local/contrato.mjs");
 const { paginaAparatos } = await import("../../scripts/lib/app-local/pantallas/aparatos.mjs");
 const { crearStubs, NOMBRE_SINT, CUENTA_SINT, RAIZ } = await import("./stubs-tablero.mjs");
 const { sembrarHogar, HOY } = await import("../fixtures/tablero-hogar/sembrar.mjs");
-const PORT = IPHONE_APP.port;
+const PORT = IPHONE_APP.ports[0];
 const MONTHS = Array.from({ length: 12 }, (_, i) => nombreCortoDelMes(`2026-${String(i + 1).padStart(2, "0")}`));
 
 // The invented household's data ends on its own day, HOY, and «Tus tarjetas» brings the board's headline, the phone's
@@ -206,9 +211,10 @@ async function stopDoor() {
   await ended;
 }
 
-// The stand-in for `tailscale serve --http=8094`: it forwards to the door keeping the Host the app used, drops any
+// The stand-in for `tailscale serve --http=<door port>`: it forwards to the door keeping the Host the app used, drops any
 // identity a caller wrote itself and adds the one the tailnet vouches for. A door that is down is a 502, as with serve.
-const tailscale = (() => {
+// One per household door: the first household's, and the second's while the journey has it on.
+const makeStandIn = (PORT) => {
   let mode = "pass";
   let server = null;
   const sockets = new Set();
@@ -380,7 +386,74 @@ const tailscale = (() => {
       return { mode };
     },
   };
-})();
+};
+const tailscale = makeStandIn(PORT);
+
+// ---- the second household -----------------------------------------------------------------------------------------
+// A second invented household on the same invented Mac: its own folder, people, ledger, session cookie and door, on the
+// row 2 names of `FILAS_DE_HOGAR` (door 8194, cookie `hogar_sesion_2`), with a stand-in of its own in front of it. It
+// exists only between /second/start and /second/stop (or the next /reset), so every other case of the journey runs as
+// it did with one household.
+const SECOND_HOUSEHOLD_NAME = "Hogar de los padres";
+let second = null;
+
+async function startSecond() {
+  if (second) return;
+  const { registrarInstalacion } = await import("../../scripts/lib/instalaciones-hogar.mjs");
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), "finco-iphone-host2-")));
+  const listFolder = mkdtempSync(join(tmpdir(), "finco-iphone-list-"));
+  const list = join(realpathSync.native(listFolder), "instalaciones.json");
+  process.env.FC_LISTA_INSTALACIONES = list;
+  registrarInstalacion(list, { carpeta: folder, nombre: SECOND_HOUSEHOLD_NAME, fila: 2 });
+  const config2 = configuracionHogar({ hogar: true, raiz: folder, "tailnet-host": NOMBRE_SINT });
+  if (config2.puerto !== IPHONE_APP.ports[1]) throw new Error(`the second household's door is ${config2.puerto}, not row 2's`);
+  mkdirSync(config2.datos, { recursive: true, mode: 0o700 });
+  mkdirSync(config2.rutas.estados, { recursive: true, mode: 0o700 });
+  guardarPersonas(config2.dir, [{ login: CUENTA_SINT, persona: "titular", nombre: "Capitán sintético", rol: "capitan" }]);
+  await sembrarHogar(config2.rutas.db, { raiz: RAIZ });
+  writeFileSync(join(config2.local, "version-instalada.json"),
+    JSON.stringify({ formato: 1, fase: "instalada", actual: { version: "v2.0", commit: SHA } }), { mode: 0o600 });
+  const home = join(folder, "home");
+  mkdirSync(home, { mode: 0o700 });
+  const child = spawn(process.execPath, [join(RAIZ, "scripts", "onboarding-formulario.mjs"), "--hogar", "--tailnet-host", NOMBRE_SINT,
+    "--hogar-dir", config2.dir, "--raiz", folder], { cwd: RAIZ, env: { ...doorEnv, HOME: home, FC_LISTA_INSTALACIONES: list },
+    stdio: ["ignore", "pipe", "pipe"] });
+  const log = createWriteStream(join(artifacts, "door-2.log"), { flags: "a" });
+  child.stdout.pipe(log, { end: false });
+  child.stderr.pipe(log, { end: false });
+  const standIn = makeStandIn(IPHONE_APP.ports[1]);
+  second = { folder, listFolder, config: config2, child, standIn };
+  await new Promise((resolve, reject) => {
+    let seen = "";
+    const timer = setTimeout(() => reject(new Error(`the second door did not start in ${DOOR_START_MS / 1000} s; see door-2.log`)), DOOR_START_MS);
+    const listening = (chunk) => {
+      seen += chunk;
+      if (!seen.includes("receptor encendido")) return;
+      child.stdout.off("data", listening);
+      clearTimeout(timer);
+      resolve();
+    };
+    child.stdout.on("data", listening);
+    child.once("exit", (code) => { clearTimeout(timer); reject(new Error(`the second door ended with ${code}; see door-2.log`)); });
+  });
+  await standIn.listen();
+}
+
+async function stopSecond() {
+  const home = second;
+  if (!home) return;
+  second = null;
+  await home.standIn.close();
+  const ended = once(home.child, "exit");
+  home.child.kill("SIGTERM");
+  await ended;
+  delete process.env.FC_LISTA_INSTALACIONES;
+  rmSync(home.folder, { recursive: true, force: true });
+  rmSync(home.listFolder, { recursive: true, force: true });
+}
+
+const secondRows = () => sesionesDeHogar(second.config.dir, new Date())
+  .map(({ id, persona, estado, motivo, creada }) => ({ id, persona, estado, motivo, creada }));
 
 function simctl(...rest) {
   return execFileSync("xcrun", ["simctl", ...rest], { encoding: "utf8", timeout: 60_000 }).trim();
@@ -495,7 +568,20 @@ const browserRows = () => sesionesDeHogar(config.dir, new Date())
 
 const ROUTES = {
   "/ready": () => ({ ready: true }),
-  "/reset": async () => { await startDoor(); await tailscale.reset(); return { reset: true }; },
+  "/reset": async () => { await stopSecond(); await startDoor(); await tailscale.reset(); return { reset: true }; },
+  "/second/start": async () => { await startSecond(); return { second: "started", name: SECOND_HOUSEHOLD_NAME }; },
+  "/second/pair": async () => {
+    if (!second) throw new Error("the second household is not started");
+    const r = await aparatos.emparejar({ dir: second.config.dir, raiz: second.folder, persona: "titular",
+      deps: aparatos.depsDeAparatos({ raiz: second.folder, aparatos: pairingDeps }) });
+    if (!r.ok) throw new Error(`«Aparatos» of the second household did not pair: ${r.motivo}`);
+    return { url: r.emparejamiento.url, code: r.emparejamiento.codigo };
+  },
+  "/second/devices": () => {
+    if (!second) throw new Error("the second household is not started");
+    return { rows: secondRows() };
+  },
+  "/second/stop": async () => { await stopSecond(); return { second: "stopped" }; },
   "/pair": async () => {
     const r = await aparatos.emparejar({ dir: config.dir, raiz: base, persona: "titular", deps: pairingDeps });
     if (!r.ok) throw new Error(`«Aparatos» did not pair: ${r.motivo}`);
@@ -584,6 +670,7 @@ async function end(code) {
   ending = true;
   control.close();
   await tailscale.close();
+  await stopSecond();
   await stopDoor();
   rmSync(base, { recursive: true, force: true });
   process.exit(code);
