@@ -33,3 +33,4 @@ dist/
 # «Importar» copies: the .zip of what existed, saved before it is replaced
 antes-de-importar/
 .finco-importar-*/
+ios/Finco/Assets.xcassets/AppIcon.appiconset/icon-1024.png

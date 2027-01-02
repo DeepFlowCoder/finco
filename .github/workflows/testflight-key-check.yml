@@ -1,0 +1,36 @@
+# By hand (Actions > testflight-key-check > Run workflow, choosing a version tag as the ref): checks that the App Store
+# Connect key kept in the `testflight` environment signs a request Apple accepts and that the app record exists. It
+# prints only "works" or "does not work" and the reason, never the key. It cannot show the key's role: whether cloud
+# signing accepts it is learned by the first upload, which names the role it needs if Apple refuses.
+name: testflight-key-check
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: testflight
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: The key opens App Store Connect
+        env:
+          FINCO_ASC_KEY: ${{ secrets.FINCO_ASC_KEY }}
+          FINCO_ASC_KEY_ID: ${{ secrets.FINCO_ASC_KEY_ID }}
+          FINCO_ASC_ISSUER_ID: ${{ secrets.FINCO_ASC_ISSUER_ID }}
+        run: |
+          [ -n "$FINCO_ASC_KEY" ] || { echo "does not work: FINCO_ASC_KEY is not set"; exit 1; }
+          (umask 077; printf '%s' "$FINCO_ASC_KEY" > "$RUNNER_TEMP/key.p8")
+          trap 'rm -f "$RUNNER_TEMP/key.p8"' EXIT
+          unset FINCO_ASC_KEY
+          FINCO_ASC_KEY_FILE="$RUNNER_TEMP/key.p8" node scripts/testflight.mjs check

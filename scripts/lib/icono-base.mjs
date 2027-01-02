@@ -129,3 +129,29 @@ export function codificarPNG(lado, rgba) {
     trozo("IEND", Buffer.alloc(0)),
   ]);
 }
+
+/** RGBA → PNG de 8 bits SIN canal alfa (color type 2): App Store Connect rechaza un icono con alfa, aunque sea opaco. */
+export function codificarPNGOpaco(lado, rgba) {
+  if (rgba.length !== lado * lado * 4) throw new Error("el RGBA no mide lado × lado × 4");
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(lado, 0);
+  ihdr.writeUInt32BE(lado, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2; // RGB
+  const crudo = Buffer.alloc(lado * (lado * 3 + 1));
+  for (let y = 0; y < lado; y++) {
+    const destino = y * (lado * 3 + 1);
+    for (let x = 0; x < lado; x++) {
+      if (rgba[(y * lado + x) * 4 + 3] !== 255) throw new Error(`el pixel ${x},${y} no es opaco`);
+      crudo[destino + 1 + x * 3] = rgba[(y * lado + x) * 4];
+      crudo[destino + 2 + x * 3] = rgba[(y * lado + x) * 4 + 1];
+      crudo[destino + 3 + x * 3] = rgba[(y * lado + x) * 4 + 2];
+    }
+  }
+  return Buffer.concat([
+    FIRMA_PNG,
+    trozo("IHDR", ihdr),
+    trozo("IDAT", zlib.deflateSync(crudo, { level: 9 })),
+    trozo("IEND", Buffer.alloc(0)),
+  ]);
+}

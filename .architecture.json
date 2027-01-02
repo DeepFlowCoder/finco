@@ -97,6 +97,10 @@
     {
       "name": "iOS",
       "about": "Face ID, the Keychain and the camera of the iPhone."
+    },
+    {
+      "name": "App Store Connect",
+      "about": "Apple's TestFlight: signs in its cloud, processes each uploaded iPhone build and hands it to the internal group."
     }
   ],
   "links": [
@@ -184,6 +188,11 @@
       "from": "iPhone app",
       "to": "iOS",
       "why": "keeps the session behind Face ID, the «Gasto» key after first unlock, and reads the pairing QR"
+    },
+    {
+      "from": "iPhone app",
+      "to": "App Store Connect",
+      "why": "is built and uploaded there on each published version, and again before a build expires"
     }
   ],
   "machines": [

@@ -1,0 +1,61 @@
+# testflight — builds finco's iPhone app of a published version, signs it in Apple's cloud, uploads it to TestFlight and
+# adds the build to the internal group «Interno» (ops/dev/testflight/subir.sh, docs/iphone.md «TestFlight»).
+#
+# It runs ONLY on a version tag: the App Store Connect key lives in the `testflight` environment, whose deployment rule
+# allows tags matching v* and nothing else, so no pull request, branch or run on main can read it. release.yml starts it
+# on the tag its `publicar` job created (job `testflight`), and testflight-renew.yml starts it with `renew` on the
+# newest tag. Nothing here runs without the version approval: a tag exists only after a release was published, and this
+# workflow refuses a tag whose release is not published.
+name: testflight
+run-name: testflight ${{ github.ref_name }} ${{ inputs.renew && 'renew' || 'release' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      renew:
+        description: 'Rebuild the same code with a higher build number, only when the newest build is 75 days old'
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: archive, upload and add to the internal group
+    runs-on: macos-26
+    timeout-minutes: 90
+    environment: testflight
+    permissions:
+      contents: read
+    # One build number at a time: the daily renewal never races a release for the same number.
+    concurrency:
+      group: testflight-${{ github.ref_name }}
+    env:
+      XCODE_APP: /Applications/Xcode_26.6.app
+      XCODE_VERSION: '26.6'
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Only a version tag whose release is published
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) ;; *) echo "run this on a version tag, not $GITHUB_REF" >&2; exit 1 ;; esac
+          [ "$(gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME" --jq '.draft')" = false ] \
+            || { echo "$GITHUB_REF_NAME has no published release" >&2; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: Pinned Xcode
+        run: |
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          [ "$(xcodebuild -version | head -n 1)" = "Xcode $XCODE_VERSION" ]
+      - name: Archive, upload and add to the internal group
+        env:
+          FINCO_ASC_KEY: ${{ secrets.FINCO_ASC_KEY }}
+          FINCO_ASC_KEY_ID: ${{ secrets.FINCO_ASC_KEY_ID }}
+          FINCO_ASC_ISSUER_ID: ${{ secrets.FINCO_ASC_ISSUER_ID }}
+          FINCO_ASC_TEAM_ID: ${{ secrets.FINCO_ASC_TEAM_ID }}
+          RENEW: ${{ inputs.renew && 'renew' || '' }}
+        run: bash ops/dev/testflight/subir.sh "$GITHUB_REF_NAME" $RENEW

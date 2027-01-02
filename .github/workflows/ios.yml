@@ -63,6 +63,10 @@ jobs:
       - name: FincoCore unit tests
         run: swift test --package-path ios/FincoCore
 
+      - name: Draw the app icon
+        # scripts/icono-ios.mjs: the one opaque 1024 px image of the asset catalog, drawn here and never committed.
+        run: node scripts/icono-ios.mjs
+
       - name: Generate the Xcode project
         # ios/xcodegen/generate.sh: XcodeGen at the version and sha256 kept in ios/xcodegen/SHA256SUMS.
         run: bash ios/xcodegen/generate.sh "$RUNNER_TEMP"
@@ -193,6 +197,14 @@ jobs:
           done
           # The test build's switches, and the private WebKit property it reads the page's process with, are compiled
           # out of Release; the Debug build shows the search can find each.
+          # App Store Connect refuses an upload with no icon (errors 90713 and 90022): the drawn one must be in the build.
+          python3 - "$release" <<'PY'
+          import os, plistlib, sys
+          app = sys.argv[1]
+          name = plistlib.load(open(os.path.join(app, "Info.plist"), "rb")).get("CFBundleIconName")
+          print("CFBundleIconName:", name, "- Assets.car:", os.path.isfile(os.path.join(app, "Assets.car")))
+          sys.exit(0 if name == "AppIcon" and os.path.isfile(os.path.join(app, "Assets.car")) else 1)
+          PY
           for word in "-FincoUITest" "_webProcessIdentifier"; do
             if grep -rlaF -- "$word" "$release"; then echo "Release carries $word"; exit 1; fi
             grep -rlaF -- "$word" "$debug" >/dev/null || { echo "the search found no $word in Debug either"; exit 1; }

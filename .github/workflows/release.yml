@@ -17,6 +17,7 @@
 #             (recorrido-mac.yml). Older versions skip it; a red one stops the publication.
 #   publicar  only if the signature held, the rehearsal (and, when required, the journey) passed: checks that the draft holds the rehearsed bytes, creates the annotated tag
 #             and publishes the draft.
+#   testflight after publishing: the iPhone app of the version, built and uploaded to TestFlight on the tag (testflight.yml).
 #   verificar after publishing: the previous version's own reader reads the LIVE API and must be offered the new
 #             version, the download page is built from it and the public dmg has the rehearsed hash. Its provenance
 #             names this run's commit, which must be the release commit or descend from it.
@@ -398,6 +399,41 @@ jobs:
             git push origin "refs/tags/$VERSION"
           fi
           gh api -X PATCH "repos/$GH_REPO/releases/$RELEASE_ID" -F draft=false -f make_latest=true --jq '.html_url'
+
+  testflight:
+    name: iPhone app on TestFlight
+    # The iPhone app of this version, built and signed in Apple's cloud and uploaded to TestFlight (testflight.yml, docs/iphone.md).
+    # The App Store Connect key lives in the `testflight` environment, whose deployment rule allows version tags only,
+    # and this run is on main: so this job starts testflight.yml ON THE TAG that `publicar` just created, waits for its
+    # run and ends red when it does. It needs only the published release, so a red TestFlight never un-publishes a version.
+    needs: [decidir, publicar]
+    if: ${{ needs.publicar.result == 'success' && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: write
+      contents: read
+    env:
+      VERSION: ${{ needs.decidir.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Start the TestFlight build on the tag and wait for it
+        run: |
+          gh api "repos/$GH_REPO/contents/.github/workflows/testflight.yml?ref=$VERSION" --silent \
+            || { echo "::notice::$VERSION predates the TestFlight workflow: its iPhone build is not made"; exit 0; }
+          INICIO="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run testflight.yml --ref "$VERSION"
+          ID=""
+          for _ in $(seq 1 30); do
+            ID="$(gh run list --workflow testflight.yml --event workflow_dispatch --json databaseId,displayTitle,createdAt \
+              --jq "[.[] | select(.displayTitle == \"testflight $VERSION release\" and .createdAt >= \"$INICIO\")] | max_by(.createdAt) | .databaseId // empty")"
+            [ -z "$ID" ] || break
+            sleep 10
+          done
+          [ -n "$ID" ] || { echo "cannot find the TestFlight run that was just started" >&2; exit 1; }
+          echo "Waiting for TestFlight run $ID"
+          gh run watch "$ID" --exit-status --interval 30
 
   verificar:
     name: check the published version

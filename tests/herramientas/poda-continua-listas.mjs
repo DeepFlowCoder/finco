@@ -265,7 +265,7 @@ export const EXPORTACIONES_SIN_IMPORTADOR = Object.freeze([
   { archivo: "scripts/lib/huecos-lista.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["CASOS_DE_VACIO","TABLERO_SIN_TABLERO"] },
   { archivo: "scripts/lib/icono-base.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["FIRMA_PNG"] },
   { archivo: "scripts/lib/icono-finanzas.mjs", motivo: MOTIVOS.PENDIENTE, nombres: ["TAMANOS_ICONSET"] },
-  { archivo: "scripts/lib/icono-finanzas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["FORMA","PALETA","barras","dibujarIcono"] },
+  { archivo: "scripts/lib/icono-finanzas.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["FORMA","PALETA","barras"] },
   { archivo: "scripts/lib/identidad-entidad.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["duplicadosDeEtiquetas"] },
   { archivo: "scripts/lib/identidad-instalable.mjs", motivo: MOTIVOS.REGISTRO, nombres: ["manifiesto"] },
   { archivo: "scripts/lib/identidad-instalable.mjs", motivo: MOTIVOS.SOLO_PRUEBAS, nombres: ["RUTAS_DE_IDENTIDAD"] },
