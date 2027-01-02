@@ -149,6 +149,12 @@ final class JourneyTests: XCTestCase {
         try await notingAnExpenseWithTheGastoKey()
     }
 
+    func test16TheGastoLinkOfThePhonePage() async throws {
+        try await begin()
+        guard try await toTheCards() else { return }
+        try await theGastoLinkOfThePhonePage()
+    }
+
     // MARK: each case's start
 
     /// The test host back to a door that answers, a stand-in that forwards and holds nothing, whatever the case before
@@ -437,6 +443,8 @@ final class JourneyTests: XCTestCase {
         let first = try XCTUnwrap(try await control.get("/gasto/pair")["url"] as? String, "«Aparatos» gives the «Gasto» QR's text")
         openGasto(launching: ["-FincoUITestGastoReset", "-FincoUITestGastoQR", first])
         XCTAssertTrue(app.staticTexts["gasto-pair-title"].waitForExistence(timeout: 10), "the screen shows the key's pairing")
+        XCTAssertFalse(app.textFields["gasto-text"].exists, "with no key there is nothing to note yet")
+        keep("41-gasto-no-key")
         scanGastoQR()
         let paired = app.staticTexts["gasto-status"]
         XCTAssertTrue(paired.waitForExistence(timeout: doorAndWebKit), "the door gives the key")
@@ -473,6 +481,27 @@ final class JourneyTests: XCTestCase {
                       "pairing again sends what waited, and the door settles it")
         XCTAssertTrue(waitGone(app.staticTexts["gasto-waiting"], timeout: 10), "nothing waits any more")
         keep("40-gasto-paired-again")
+    }
+
+    /// The board's «Anotar gasto» page offers «Conectar el atajo «Gasto»»; the link it then shows is taken by the app in place of
+    /// Shortcuts: «Anota un gasto» opens and the door's key is paired.
+    private func theGastoLinkOfThePhonePage() async throws {
+        _ = try await control.get("/gasto/revoke")
+        guard openTheBoard() else { return }
+        let note = app.webViews.links["Anotar gasto"].firstMatch
+        let connect = app.webViews.buttons["Conectar el atajo «Gasto»"].firstMatch
+        XCTAssertTrue(follow(note, until: { connect.exists }, timeout: doorAndWebKit), "«Anotar gasto» offers «Conectar el atajo «Gasto»»")
+        let link = app.webViews.links["Abrir «Gasto emparejar»"].firstMatch
+        XCTAssertTrue(follow(connect, until: { link.exists }, timeout: doorAndWebKit), "the page opens a pairing window and shows its link")
+        link.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["gasto-screen"].waitForExistence(timeout: 20), "the app takes the link and opens «Anota un gasto»")
+        let paired = app.staticTexts["gasto-status"]
+        XCTAssertTrue(paired.waitForExistence(timeout: doorAndWebKit), "the door gives the key")
+        XCTAssertEqual(paired.label, "Listo: este iPhone ya anota gastos en Hogar 1.")
+        XCTAssertEqual(app.state, .runningForeground, "Shortcuts did not come forward")
+        let keys = try await control.get("/gasto/keys")
+        XCTAssertEqual(keys["live"] as? Int, 1, "«Aparatos» lists the key as live")
+        keep("42-gasto-page-link-paired")
     }
 
     /// The app started with `arguments` on whatever screen offers «Anota un gasto», and the screen open.

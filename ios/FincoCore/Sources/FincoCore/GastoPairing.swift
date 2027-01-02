@@ -40,7 +40,7 @@ public enum GastoPairing {
     }
 
     /// The link of the phone page's «Conectar el atajo «Gasto»» button, which the app takes instead of opening Shortcuts:
-    /// `shortcuts://run-shortcut?name=Gasto%20emparejar&input=text&text=<pairing link>`. Only a link of the paired door
+    /// `shortcuts://run-shortcut?name=Gasto%20emparejar&input=text&text=<pairing link>`. Only a link of the paired Mac
     /// counts, so a page never makes the app pair with another Mac.
     public static func target(ofTapped url: URL, pairedDoor: Door) -> GastoPairTarget? {
         guard url.scheme?.lowercased() == GastoContract.shortcutScheme, url.host?.lowercased() == GastoContract.shortcutHost,

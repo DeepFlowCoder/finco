@@ -22,7 +22,9 @@ struct GastoScreen: View {
                             if model.mustChoose { homePicker }
                             note
                         }
-                        messages
+                    }
+                    messages
+                    if model.loaded {
                         if model.waiting > 0 { waiting }
                         if pairingShown {
                             if hasKey { Divider().padding(.vertical, 8) }

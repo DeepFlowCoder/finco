@@ -111,7 +111,7 @@ to the door the app is one more browser, listed in «Aparatos» and revoked ther
 - Everything else is ignored: an `https` load nobody tapped (a redirect, a script, a frame), plain http to another host,
   the door's name on another port, a blank document as a page of its own, `about:` addresses other than the
   `about:blank` and `about:srcdoc` a page's frames hold, and other schemes such as `shortcuts:`, `mailto:` or `tel:`.
-  The «Conectar el atajo «Gasto»» link of the phone page is a `shortcuts:` link, which the app takes instead of opening Shortcuts: it opens «Anota un gasto» and redeems the pairing code in it, for the paired Mac's own door only.
+  The «Conectar el atajo «Gasto»» link of the phone page is a `shortcuts:` link, which the app takes instead of opening Shortcuts: it opens «Anota un gasto» and redeems the pairing code in it, for the paired Mac only (any of its doors), so a page never pairs the app with another Mac.
 - A page's file field opens the iPhone's file picker, so «Tus estados de cuenta» sends PDFs from Files.
 
 ## «Tu Mac no contesta»
@@ -162,7 +162,7 @@ alike; every other host keeps the https rule. Serving the door over https is a s
 - `swift test --package-path ios/FincoCore`: the pure rules.
 - `node --test scripts/lib/aparatos-iphone.test.mjs`: the door contract, against finco's real door handler.
 - `.github/workflows/ios.yml`, on every pull request and push to `main`: the FincoCore tests, an ad hoc signed
-  simulator build, and a journey of fifteen cases (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone
+  simulator build, and a journey of sixteen cases (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone
   door with an invented household. `tests/herramientas/iphone-test-host.mjs` runs that door and stands in for
   `tailscale serve` on the invented tailnet name `maquina-sint.tail0000.ts.net`, which the workflow points at the
   runner's loopback, so the journey goes through the same App Transport Security exception as a Release build. The
@@ -240,6 +240,8 @@ alike; every other host keeps the https rule. Serving the door over https is a s
   - `test15NotingAnExpenseWithTheGastoKey` pairs the «Gasto» key with the QR's text, notes an expense and finds it
     «Anotado» or «Por revisar», has the door revoke the key and finds the queue kept with the iPhone no longer paired, and
     pairs again;
+  - `test16TheGastoLinkOfThePhonePage` opens the board, follows «Anotar gasto» and «Conectar el atajo «Gasto»», taps the
+    link the page then shows and finds the app, not Shortcuts, opening «Anota un gasto» and pairing the key;
   - `test12FiveMinutesAway`, `test13FiveMinutesAwayWhileFaceIDIsAsked` and `test14FiveMinutesAwayWhileTheMacIsAsked`
     wait five minutes away: on a page, during Face ID and while the test host holds the session check, whose late
     answer, the door's own for a live session, opens nothing; each return lifts the cover once, over the lock screen
