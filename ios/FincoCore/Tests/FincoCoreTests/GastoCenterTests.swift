@@ -11,11 +11,13 @@ final class GastoCenterTests: XCTestCase {
         var queue = GastoQueue()
         var ring = GastoKeyring()
         var unreadable = false
+        var keysUnreadable = false
         var saves = 0
+        var keySaves = 0
         func load() throws -> GastoQueue { if unreadable { throw GastoStorageError.unreadable }; return queue }
         func save(_ queue: GastoQueue) throws { saves += 1; self.queue = queue }
-        func load() throws -> GastoKeyring { ring }
-        func save(_ ring: GastoKeyring) throws { self.ring = ring }
+        func load() throws -> GastoKeyring { if keysUnreadable { throw GastoStorageError.unreadable }; return ring }
+        func save(_ ring: GastoKeyring) throws { keySaves += 1; self.ring = ring }
     }
 
     final class Doors: GastoTransport {
@@ -157,6 +159,61 @@ final class GastoCenterTests: XCTestCase {
         XCTAssertEqual([memory.saves, doors.posts.count], [0, 0])
         memory.unreadable = false
         XCTAssertEqual(memory.queue.count, 1, "what waited is still there when the iPhone can read it again")
+    }
+
+    // Intent (docs/atajo-gasto.md, «The native app»): the screen, its «Listo» and Siri name each door by the name the app
+    // last read from its manifest, kept beside its «Gasto» key; «Hogar N» only for a door the app never opened.
+    func testEachHouseholdGoesByTheNameItsDoorLastSaid() async {
+        let memory = Memory()
+        memory.ring.set(key: "uno", for: first)
+        memory.ring.set(key: "dos", for: second)
+        let (center, _) = center(memory, settle("anotado"))
+        let firstNamed = await center.named("Hogar de Capitán sintético", for: first)
+        let again = await center.named("Hogar de Capitán sintético", for: first)
+        XCTAssertEqual([firstNamed, again], [true, false])
+        XCTAssertEqual(memory.keySaves, 1, "a name already kept writes nothing")
+        var homes = await center.homes()
+        XCTAssertEqual(homes?.homes.map(\.name), ["Hogar de Capitán sintético", "Hogar 2"], "a door never opened goes by its row")
+        _ = await center.named("Hogar de los padres", for: second)
+        homes = await center.homes()
+        XCTAssertEqual(homes?.homes.map(\.name), ["Hogar de Capitán sintético", "Hogar de los padres"])
+        XCTAssertEqual(homes?.homes.map(\.door), [first, second])
+        memory.ring.markStale(second)
+        _ = await center.note("230 tacos amex", in: second)
+        XCTAssertEqual(memory.queue.lines.map(\.household), ["Hogar de los padres"], "a line keeps the name its household went by")
+    }
+
+    func testANameReadBeforeTheKeyIsTheOnePairingConfirms() async {
+        let memory = Memory()
+        let (center, _) = center(memory) { _, _, _, _ in
+            .answered(status: 200, body: Data("{\"estado\":\"emparejado\",\"llave\":\"nueva-llave-de-prueba-123\",\"ruta\":\"/anotar/linea\",\"vence\":\"2027-01-01\"}".utf8))
+        }
+        let kept = await center.named("Hogar de los padres", for: second)
+        XCTAssertTrue(kept)
+        let before = await center.homes()
+        XCTAssertEqual(before?.homes.count, 0, "a name alone is no household to note in")
+        let target = try! GastoPairing.parseLink("http://maquina.tail0000.ts.net:8194/atajo/emparejar?codigo=abcdefgh")
+        let paired = await center.pair(target)
+        XCTAssertEqual(paired.household, "Hogar de los padres")
+        let pairedAgain = await center.pair(target)
+        XCTAssertEqual(pairedAgain.household, "Hogar de los padres", "pairing again keeps the name")
+        let never = await center.pair(try! GastoPairing.parseLink("http://maquina.tail0000.ts.net:8094/atajo/emparejar?codigo=abcdefgh"))
+        XCTAssertEqual(never.household, "Hogar 1", "a door the app never opened")
+        let homes = await center.homes()
+        XCTAssertEqual(homes?.homes.map(\.name), ["Hogar 1", "Hogar de los padres"])
+    }
+
+    func testKeysThatCannotBeReadAreNeverWrittenOverByAName() async {
+        let memory = Memory()
+        memory.ring.set(key: "uno", for: first)
+        memory.keysUnreadable = true
+        let (center, _) = center(memory, settle("anotado"))
+        let named = await center.named("Hogar de Capitán sintético", for: first)
+        XCTAssertFalse(named)
+        XCTAssertEqual(memory.keySaves, 0)
+        memory.keysUnreadable = false
+        XCTAssertEqual(memory.ring.key(for: first), "uno")
+        XCTAssertNil(memory.ring.name(of: first))
     }
 
     func testTwoNotesAtOnceBothReachTheQueue() async {

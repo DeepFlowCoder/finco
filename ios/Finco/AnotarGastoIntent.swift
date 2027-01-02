@@ -1,7 +1,8 @@
 import AppIntents
 import FincoCore
 
-/// A household as Siri and Shortcuts offer it when there is more than one: «Hogar 1», «Hogar 2».
+/// A household as Siri and Shortcuts offer it when there is more than one, by the name its door's manifest last said in the
+/// app; «Hogar 1» or «Hogar 2» for one the app never opened.
 struct HogarEntity: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Hogar"
     static var defaultQuery = HogarQuery()

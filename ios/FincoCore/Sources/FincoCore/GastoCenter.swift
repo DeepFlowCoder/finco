@@ -17,6 +17,8 @@ public struct GastoPairResult: Equatable {
     public let kept: Bool
     /// What sending the lines that waited for this door did once it was paired.
     public let flush: GastoFlushReport?
+    /// The household's name for the screen's «Listo»: as its door's manifest last said it in the app, else «Hogar N».
+    public let household: String
 }
 
 public struct GastoHome: Equatable, Identifiable {
@@ -24,8 +26,9 @@ public struct GastoHome: Equatable, Identifiable {
     /// A key that the door did not refuse.
     public let live: Bool
     public let waiting: Int
+    /// The household's name as its door's manifest last said it in the app, else the door's «Hogar N».
+    public let name: String
     public var id: String { door.id }
-    public var name: String { door.household }
 }
 
 /// Everything the screen and Siri do with the queue and the keys, one at a time: two notes at once would each read the
@@ -59,7 +62,18 @@ public actor GastoCenter {
         defer { release() }
         guard let queue = try? queueStorage.load(), let ring = try? keyStorage.load() else { return nil }
         let doors = Set(ring.doors + queue.lines.map(\.door)).sorted { ($0.port, $0.host) < ($1.port, $1.host) }
-        return (doors.map { GastoHome(door: $0, live: ring.key(for: $0) != nil && !ring.isStale($0), waiting: queue.count(for: $0)) }, queue.count)
+        return (doors.map { GastoHome(door: $0, live: ring.key(for: $0) != nil && !ring.isStale($0), waiting: queue.count(for: $0),
+                                      name: ring.name(of: $0) ?? $0.fallbackName) }, queue.count)
+    }
+
+    /// Keeps `name` as `door`'s household name, as its manifest said it when the app opened the household, whether or not
+    /// a key was paired for it. True when the kept name changed. Keys that cannot be read now are never written over, so
+    /// the name then waits for the next opening.
+    public func named(_ name: String, for door: GastoDoor) async -> Bool {
+        await acquire()
+        defer { release() }
+        guard var ring = try? keyStorage.load(), ring.setName(name, for: door) else { return false }
+        return (try? keyStorage.save(ring)) != nil
     }
 
     /// Notes `text` in `door`'s household: each line is put in the queue first, and then the door's lines are sent.
@@ -71,7 +85,7 @@ public actor GastoCenter {
         do { ring = try keyStorage.load(); queue = try queueStorage.load() } catch { return .cannotKeep }
         guard ring.key(for: door) != nil else { return .unknownDoor }
         let lines: [GastoLine]
-        do { lines = try GastoLine.make(text: text, door: door, now: now()) } catch {
+        do { lines = try GastoLine.make(text: text, door: door, household: ring.name(of: door), now: now()) } catch {
             return .invalidText(error as? GastoTextError ?? .invalid)
         }
         queue.add(lines)
@@ -97,13 +111,15 @@ public actor GastoCenter {
         await acquire()
         defer { release() }
         let answer = await GastoSync.pair(target, transport: transport)
-        guard case .paired(let key) = answer else { return GastoPairResult(answer: answer, kept: false, flush: nil) }
-        guard var ring = try? keyStorage.load() else { return GastoPairResult(answer: answer, kept: false, flush: nil) }
+        let unnamed = target.door.fallbackName
+        guard case .paired(let key) = answer else { return GastoPairResult(answer: answer, kept: false, flush: nil, household: unnamed) }
+        guard var ring = try? keyStorage.load() else { return GastoPairResult(answer: answer, kept: false, flush: nil, household: unnamed) }
         ring.set(key: key, for: target.door)
-        do { try keyStorage.save(ring) } catch { return GastoPairResult(answer: answer, kept: false, flush: nil) }
-        guard var queue = try? queueStorage.load() else { return GastoPairResult(answer: answer, kept: true, flush: nil) }
+        let household = ring.name(of: target.door) ?? unnamed
+        do { try keyStorage.save(ring) } catch { return GastoPairResult(answer: answer, kept: false, flush: nil, household: household) }
+        guard var queue = try? queueStorage.load() else { return GastoPairResult(answer: answer, kept: true, flush: nil, household: household) }
         let report = queue.count(for: target.door) > 0 ? await send(&queue, door: target.door, ring: &ring) : nil
-        return GastoPairResult(answer: answer, kept: true, flush: report)
+        return GastoPairResult(answer: answer, kept: true, flush: report, household: household)
     }
 
     /// Sends `door`'s lines with its own key, and flags the key when the door says this iPhone is no longer paired.

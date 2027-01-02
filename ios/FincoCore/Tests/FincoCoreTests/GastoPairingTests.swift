@@ -12,7 +12,7 @@ final class GastoPairingTests: XCTestCase {
         XCTAssertEqual(target.door, try GastoDoor.valid(host: "maquina-sint.tail0000.ts.net", port: 8094))
         XCTAssertEqual(target.code, "abcdefgh")
         XCTAssertEqual(String(decoding: target.body, as: UTF8.self), "{\"codigo\":\"abcdefgh\"}")
-        XCTAssertEqual(try GastoPairing.parseLink(link.replacingOccurrences(of: "8094", with: "8194")).door.household, "Hogar 2")
+        XCTAssertEqual(try GastoPairing.parseLink(link.replacingOccurrences(of: "8094", with: "8194")).door.fallbackName, "Hogar 2")
         XCTAssertEqual(target.door.pairURL.absoluteString, "http://maquina-sint.tail0000.ts.net:8094/atajo/emparejar")
         XCTAssertEqual(target.door.lineURL.path, "/anotar/linea")
     }

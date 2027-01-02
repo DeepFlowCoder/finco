@@ -182,7 +182,9 @@ screen, the outage screen and the pairing screen. They use the «Gasto» key of 
 the key is its own Keychain item (after first unlock, this device only), the queue is the file
 `gasto-pendiente.json` in Application Support, and each line keeps the door and household it was noted in. The pairing
 code comes from the «Aparatos» QR, the phone page's «Conectar el atajo «Gasto»» link (taken by the app instead of
-opening Shortcuts), or typed. The rules and their tests are in `docs/atajo-gasto.md`.
+opening Shortcuts), or typed. The screen, its «Listo» and Siri name each household by the name the app last read from
+its door's manifest, which every opening of a household keeps beside the «Gasto» keys; a door the app never opened is
+«Hogar 1» or «Hogar 2». The rules and their tests are in `docs/atajo-gasto.md`.
 
 The queue file is protected until the first unlock after the iPhone starts, the same protection as the «Gasto» key, so Siri
 can keep a line while the iPhone is locked. Before that first unlock it can read neither, and the intent says to unlock
@@ -327,7 +329,9 @@ Xcode or a Mac for it. The app reaches testers only through the internal group �
     «Anotado» or «Por revisar», has the door revoke the key and finds the queue kept with the iPhone no longer paired, and
     pairs again;
   - `test16TheGastoLinkOfThePhonePage` opens the board, follows «Anotar gasto» and «Conectar el atajo «Gasto»», taps the
-    link the page then shows and finds the app, not Shortcuts, opening «Anota un gasto» and pairing the key;
+    link the page then shows and finds the app, not Shortcuts, opening «Anota un gasto» and pairing the key under the
+    name the household's page says; it then types the code of a second household's key (`/second/gasto/pair`), which
+    goes by «Hogar 2» since the app never opened that door, and finds «¿En qué hogar?» naming both;
   - `test12FiveMinutesAway`, `test13FiveMinutesAwayWhileFaceIDIsAsked` and `test14FiveMinutesAwayWhileTheMacIsAsked`
     wait five minutes away: on a page, during Face ID and while the test host holds the session check, whose late
     answer, the door's own for a live session, opens nothing; each return lifts the cover once, over the lock screen

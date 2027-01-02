@@ -25,6 +25,4 @@ public enum GastoContract {
     public static let shortcutName = "Gasto emparejar"
     public static let shortcutNameField = "name"
     public static let shortcutTextField = "text"
-    public static let firstDoorPort = 8094
-    public static let secondDoorPort = 8194
 }

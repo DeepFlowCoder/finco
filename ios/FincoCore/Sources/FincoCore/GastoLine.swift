@@ -19,8 +19,9 @@ public struct GastoLine: Equatable, Codable {
 
     public var door: GastoDoor { GastoDoor(host: host, port: port) }
 
-    /// One line is one expense: each non-blank line of `text` is its own `GastoLine`, with its own id.
-    public static func make(text: String, door: GastoDoor, now: Date, calendar: Calendar = .current,
+    /// One line is one expense: each non-blank line of `text` is its own `GastoLine`, with its own id. `household` is the
+    /// name the household goes by when the line is noted; without one, the door's «Hogar N».
+    public static func make(text: String, door: GastoDoor, household: String? = nil, now: Date, calendar: Calendar = .current,
                             random: () -> UInt32 = { UInt32.random(in: 0...UInt32.max) }) throws -> [GastoLine] {
         let rows = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard !rows.isEmpty else { throw GastoTextError.empty }
@@ -34,7 +35,7 @@ public struct GastoLine: Equatable, Codable {
             + String(format: "%02d%02d%02d", day.hour ?? 0, day.minute ?? 0, day.second ?? 0)
         return rows.enumerated().map { index, row in
             GastoLine(id: "\(stamp)-\(index + 1)-\(String(random(), radix: 16))", texto: row, capturada: captured,
-                      host: door.host, port: door.port, household: door.household)
+                      host: door.host, port: door.port, household: household ?? door.fallbackName)
         }
     }
 

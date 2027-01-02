@@ -493,7 +493,9 @@ final class JourneyTests: XCTestCase {
     }
 
     /// The board's «Anotar gasto» page offers «Conectar el atajo «Gasto»»; the link it then shows is taken by the app in place of
-    /// Shortcuts: «Anota un gasto» opens and the door's key is paired.
+    /// Shortcuts: «Anota un gasto» opens and the door's key is paired, under the name the household's page says. A second
+    /// household's key, typed by its code, goes by its row, «Hogar 2», since the app never opened its door, and «¿En qué
+    /// hogar?» then names each household.
     private func theGastoLinkOfThePhonePage() async throws {
         _ = try await control.get("/gasto/revoke")
         guard openTheBoard() else { return }
@@ -506,10 +508,43 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["gasto-screen"].waitForExistence(timeout: 20), "the app takes the link and opens «Anota un gasto»")
         let paired = app.staticTexts["gasto-status"]
         XCTAssertTrue(paired.waitForExistence(timeout: doorAndWebKit), "the door gives the key")
-        XCTAssertEqual(paired.label, "Listo: este iPhone ya anota gastos en Hogar 1.")
+        XCTAssertEqual(paired.label, "Listo: este iPhone ya anota gastos en Hogar de Capitán sintético.",
+                       "the household opened in the app goes by the name its page says")
         let keys = try await control.get("/gasto/keys")
         XCTAssertEqual(keys["live"] as? Int, 1, "«Aparatos» lists the key as live")
         keep("42-gasto-page-link-paired")
+
+        let started = try await control.get("/second/start")
+        XCTAssertEqual(started["second"] as? String, "started")
+        let secondPairing = try await control.get("/second/gasto/pair")
+        let secondLink = try XCTUnwrap((secondPairing["url"] as? String).flatMap { URL(string: $0) }, "the second household's «Gasto» QR")
+        XCTAssertEqual(secondLink.port, 8194, "the second household's «Gasto» QR names its own door: \(secondLink)")
+        let mac = try XCTUnwrap(secondLink.host)
+        let code = try XCTUnwrap(secondPairing["code"] as? String)
+        app.buttons["gasto-pair-open"].tap()
+        let address = app.textFields["gasto-address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "«Emparejar otro hogar» opens the key's pairing")
+        // The address first, while no keyboard covers it. A tap at the field's right edge puts the cursor after the Mac's
+        // name the field already holds, so the deletes clear all of it.
+        address.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        if let held = address.value as? String, !held.isEmpty, held != address.placeholderValue {
+            address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count))
+        }
+        address.typeText("\(mac):8194")
+        let codeField = app.textFields["gasto-code"]
+        codeField.tap()
+        codeField.typeText(code)
+        app.typeText("\n")
+        XCTAssertTrue(waitGone(app.keyboards.firstMatch, timeout: 10), "Return puts the keyboard away")
+        app.buttons["gasto-pair"].tap()
+        let pairedSecond = app.staticTexts.matching(NSPredicate(format: "label == %@", "Listo: este iPhone ya anota gastos en Hogar 2.")).firstMatch
+        XCTAssertTrue(pairedSecond.waitForExistence(timeout: doorAndWebKit), "a door the app never opened goes by its row: \(paired.label)")
+        XCTAssertTrue(app.staticTexts["gasto-home-question"].waitForExistence(timeout: 10), "with two households the screen asks «¿En qué hogar?»")
+        XCTAssertTrue(app.buttons["gasto-home-8094"].label.contains("Hogar de Capitán sintético"),
+                      "the first household by its page's name: \(app.buttons["gasto-home-8094"].label)")
+        XCTAssertTrue(app.buttons["gasto-home-8194"].label.contains("Hogar 2"), "the second by its row: \(app.buttons["gasto-home-8194"].label)")
+        keep("47-gasto-two-households")
+        _ = try await control.get("/second/stop")
     }
 
     /// The app started with `arguments` on whatever screen offers «Anota un gasto», and the screen open.

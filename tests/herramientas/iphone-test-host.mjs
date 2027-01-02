@@ -51,6 +51,7 @@
 //   /second/start           a second invented household on the same Mac, on row 2's names (door 8194, cookie
 //                           `hogar_sesion_2`), with its own stand-in; /reset and /second/stop end it: { second, name }
 //   /second/pair            «Aparatos» of that household opens a browser pairing: { url, code }, the QR naming door 8194
+//   /second/gasto/pair      «Aparatos» of that household opens a «Gasto» pairing: { url, code }, the QR naming door 8194
 //   /second/devices         that household's browser rows: { rows: [{ id, persona, estado, motivo, creada }] }
 //   /second/stop            the second household's door and stand-in end, its folder goes: { second }
 //   /page/end?pid=…         ends the app's page's web content process, which the test build names, as iOS ends a
@@ -575,6 +576,13 @@ const ROUTES = {
     const r = await aparatos.emparejar({ dir: second.config.dir, raiz: second.folder, persona: "titular",
       deps: aparatos.depsDeAparatos({ raiz: second.folder, aparatos: pairingDeps }) });
     if (!r.ok) throw new Error(`«Aparatos» of the second household did not pair: ${r.motivo}`);
+    return { url: r.emparejamiento.url, code: r.emparejamiento.codigo };
+  },
+  "/second/gasto/pair": async () => {
+    if (!second) throw new Error("the second household is not started");
+    const r = await aparatos.emparejarAtajo({ dir: second.config.dir, raiz: second.folder, persona: "titular",
+      deps: aparatos.depsDeAparatos({ raiz: second.folder, aparatos: pairingDeps }) });
+    if (!r.ok) throw new Error(`«Aparatos» of the second household did not open the «Gasto» pairing: ${r.motivo}`);
     return { url: r.emparejamiento.url, code: r.emparejamiento.codigo };
   },
   "/second/devices": () => {

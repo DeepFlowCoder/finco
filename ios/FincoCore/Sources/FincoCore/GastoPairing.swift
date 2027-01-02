@@ -61,7 +61,7 @@ public enum GastoPairing {
               parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
               parts.path.isEmpty || parts.path == "/", let host = parts.host
         else { throw PairingError.invalidAddress }
-        return GastoPairTarget(door: try GastoDoor.valid(host: host, port: parts.port ?? GastoContract.firstDoorPort), code: normalized)
+        return GastoPairTarget(door: try GastoDoor.valid(host: host, port: parts.port ?? DoorContract.ports[0]), code: normalized)
     }
 
     /// The code's shape as the door draws it, whatever the case: the phone page's link carries it in lower case.
