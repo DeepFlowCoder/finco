@@ -193,7 +193,7 @@ const ONLY_TS_NET = { NSExceptionDomains: { "ts.net": { NSIncludesSubdomains: tr
 
 /**
  * What stops a built app before it reaches TestFlight: an App Transport Security rule other than plain http to ts.net
- * names, a test switch in the binary, a missing icon. `info` is the app's Info.plist as JSON, `binary` its executable.
+ * names, a test switch in the binary, a missing icon, no export-compliance declaration. `info` is the app's Info.plist as JSON, `binary` its executable.
  */
 export function reviewApp({ info, binary, hasAssets }) {
   const problems = [];
@@ -203,6 +203,7 @@ export function reviewApp({ info, binary, hasAssets }) {
   for (const word of ["-FincoUITest", "_webProcessIdentifier"]) {
     if (binary.includes(word)) problems.push(`the binary carries the test build's ${word}`);
   }
+  if (info.ITSAppUsesNonExemptEncryption !== false) problems.push("the app does not declare ITSAppUsesNonExemptEncryption = NO, so every build waits as Missing Compliance");
   if (info.CFBundleIconName !== "AppIcon") problems.push("the app names no AppIcon");
   if (!hasAssets) problems.push("the app carries no compiled asset catalog");
   return problems;

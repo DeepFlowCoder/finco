@@ -171,9 +171,12 @@ Xcode or a Mac for it. The app reaches testers only through the internal group Â
 - **What the build does** (`ops/dev/testflight/subir.sh`, on `macos-26` with the Xcode of `ios.yml`): draws the icon,
   generates the project with the pinned XcodeGen, archives with cloud signing (`xcodebuild -allowProvisioningUpdates`
   with the key), stops if the archived app is not the Release app (`node scripts/testflight.mjs bundle`: one plain-http
-  exception for `ts.net`, no test switch, the icon present), exports with destination `upload`, waits for Apple to
+  exception for `ts.net`, no test switch, the icon present, `ITSAppUsesNonExemptEncryption` set to NO), exports with destination `upload`, waits for Apple to
   process the build, adds it to Â«InternoÂ» (a group with automatic distribution needs no add) and turns the group's
   tester feedback off, so no screenshot leaves through TestFlight; if Apple refuses that the run says so and the upload stands.
+- **Encryption.** `ios/project.yml` sets `ITSAppUsesNonExemptEncryption` to NO: finco uses only the encryption iOS provides
+  (https and the Keychain), so Apple asks no export-compliance question per build and every upload, each renewal
+  included, can be installed at once. `bundle` refuses a build without it.
 - **The version.** `MARKETING_VERSION` is the tag's version (`v1.13` is `1.13`). The build number always rises: the
   version itself for the first upload, then `1.13.1`, `1.13.2` for a rebuild, because iOS takes one to three integers.
   A re-run of a failed `testflight` job after an upload therefore uploads one more build.
@@ -181,7 +184,7 @@ Xcode or a Mac for it. The app reaches testers only through the internal group Â
   opaque 1024 px PNG with no alpha channel, into `ios/Finco/Assets.xcassets/AppIcon.appiconset/`, whose two
   `Contents.json` files are the only committed part; the image is ignored by git. `ios.yml` draws it too and runs the upload's own
   judge (`node scripts/testflight.mjs bundle`) on its Release build: the icon named `AppIcon` with `Assets.car` (App Store
-  Connect errors 90713 and 90022), one `ts.net` http exception and no test switch.
+  Connect errors 90713 and 90022), one `ts.net` http exception, no test switch and the encryption declaration.
 - **Where the key lives.** Four secrets of the environment `testflight`: `FINCO_ASC_KEY` (the `.p8`),
   `FINCO_ASC_KEY_ID`, `FINCO_ASC_ISSUER_ID` and `FINCO_ASC_TEAM_ID`, set without anyone reading them. The key needs the
   Admin role: App Manager cannot use cloud-managed distribution certificates, and `subir.sh` says so when xcodebuild

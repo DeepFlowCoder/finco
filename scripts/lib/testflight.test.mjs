@@ -155,8 +155,8 @@ test("the group is the one called Interno, or the only internal one", async () =
   await assert.rejects(fake([{ body: { data: [other, other, external] } }]).client.internalGroup("A"), /no internal TestFlight group/);
 });
 
-test("a built app is refused for another http rule, a test switch or a missing icon", () => {
-  const info = { NSAppTransportSecurity: { NSExceptionDomains: { "ts.net": { NSIncludesSubdomains: true, NSExceptionAllowsInsecureHTTPLoads: true } } }, CFBundleIconName: "AppIcon" };
+test("a built app is refused for another http rule, a test switch, a missing icon or no encryption declaration", () => {
+  const info = { NSAppTransportSecurity: { NSExceptionDomains: { "ts.net": { NSIncludesSubdomains: true, NSExceptionAllowsInsecureHTTPLoads: true } } }, CFBundleIconName: "AppIcon", ITSAppUsesNonExemptEncryption: false };
   const good = { info, binary: Buffer.from("plain"), hasAssets: true };
   assert.deepEqual(reviewApp(good), []);
   assert.equal(reviewApp({ ...good, info: { ...info, NSAppTransportSecurity: { NSAllowsArbitraryLoads: true } } }).length, 1);
@@ -164,6 +164,7 @@ test("a built app is refused for another http rule, a test switch or a missing i
   assert.equal(reviewApp({ ...good, binary: Buffer.from("x -FincoUITestFoo y") }).length, 1);
   assert.equal(reviewApp({ ...good, binary: Buffer.from("_webProcessIdentifier") }).length, 1);
   assert.equal(reviewApp({ ...good, info: { ...info, CFBundleIconName: undefined } }).length, 1);
+  assert.equal(reviewApp({ ...good, info: { ...info, ITSAppUsesNonExemptEncryption: undefined } }).length, 1);
   assert.equal(reviewApp({ ...good, hasAssets: false }).length, 1);
 });
 
