@@ -43,6 +43,8 @@ targets:
         # finco uses only the encryption iOS provides (https and the Keychain), so Apple needs no export-compliance answer
         # per build: without this key every upload waits as «Missing Compliance» and cannot be installed.
         ITSAppUsesNonExemptEncryption: false
+        # App Store Connect refuses an upload whose Info.plist names no icon set (error 90713); the release judge checks it.
+        CFBundleIconName: AppIcon
         NSCameraUsageDescription: finco usa la cámara solo para leer el código QR de «Aparatos» con el que emparejas este iPhone con tu Mac.
         NSFaceIDUsageDescription: finco usa Face ID para abrir las páginas de tu hogar que sirve tu Mac.
         # The phone door is http on port 8094 at the Mac's tailnet name, inside Tailscale (docs/atajo-gasto.md). This is
