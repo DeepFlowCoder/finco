@@ -440,7 +440,8 @@ final class JourneyTests: XCTestCase {
     /// and pairing again, which sends what waited.
     private func notingAnExpenseWithTheGastoKey() async throws {
         _ = try await control.get("/gasto/revoke")
-        let first = try XCTUnwrap(try await control.get("/gasto/pair")["url"] as? String, "«Aparatos» gives the «Gasto» QR's text")
+        let firstPairing = try await control.get("/gasto/pair")
+        let first = try XCTUnwrap(firstPairing["url"] as? String, "«Aparatos» gives the «Gasto» QR's text")
         openGasto(launching: ["-FincoUITestGastoReset", "-FincoUITestGastoQR", first])
         XCTAssertTrue(app.staticTexts["gasto-pair-title"].waitForExistence(timeout: 10), "the screen shows the key's pairing")
         XCTAssertFalse(app.textFields["gasto-text"].exists, "with no key there is nothing to note yet")
@@ -472,7 +473,8 @@ final class JourneyTests: XCTestCase {
         keep("39-gasto-refused-key-kept")
 
         // The queue is a file: the expense is still there after the app ends, and pairing again sends it.
-        let second = try XCTUnwrap(try await control.get("/gasto/pair")["url"] as? String)
+        let secondPairing = try await control.get("/gasto/pair")
+        let second = try XCTUnwrap(secondPairing["url"] as? String)
         openGasto(launching: ["-FincoUITestGastoQR", second])
         XCTAssertEqual(app.staticTexts["gasto-waiting"].label, "En este iPhone espera 1 gasto.", "the queue outlives the app")
         scanGastoQR()
