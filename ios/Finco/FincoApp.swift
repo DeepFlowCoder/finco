@@ -92,6 +92,8 @@ struct RootView: View {
             }
         case .outage:
             OutageView(model: model)
+        case .incompatible(let fit):
+            IncompatibleView(model: model, fit: fit)
         }
     }
 }

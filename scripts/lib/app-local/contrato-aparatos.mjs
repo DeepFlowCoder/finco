@@ -25,6 +25,26 @@ export const RUTAS_APARATOS = Object.freeze({
 });
 
 /**
+ * The numbered contract between the iPhone app (which TestFlight updates by itself) and the door (which the household's
+ * administrator updates on the Mac, and can roll back). `aceptadoHasta` is the date from which the door stops accepting
+ * that number, and `reemplazadoEn` the date of the release that replaced it. A door keeps accepting a number for at least
+ * 90 days after its replacement (a TestFlight build lasts 90 days), so a phone that was not updated
+ * still works; `contrato-app-puerta.test.mjs` fails when an entry breaks it. Add an entry when the app and the door
+ * stop understanding each other; never edit a date already published.
+ */
+const DIAS_DE_GRACIA = 90;
+const HISTORIAL = Object.freeze([
+  Object.freeze({ numero: 1, desde: "v1.13", reemplazadoEn: null, aceptadoHasta: null }),
+]);
+/** `numero`: what this door speaks (the newest of the history); `minimo`: the oldest it still accepts (the oldest entry with no end date). */
+export const CONTRATO = Object.freeze({
+  historial: HISTORIAL,
+  gracia: DIAS_DE_GRACIA,
+  numero: HISTORIAL[HISTORIAL.length - 1].numero,
+  minimo: Math.min(...HISTORIAL.filter((e) => e.aceptadoHasta === null).map((e) => e.numero)),
+});
+
+/**
  * What finco's iPhone app (`ios/`) reads from the phone door and the «Aparatos» QR. The app mirrors these values in
  * `ios/FincoCore/Sources/FincoCore/DoorContract.swift`; the door keeps its own constants, and
  * `scripts/lib/aparatos-iphone.test.mjs` proves each value against the real door and that mirror. The QR is built from
@@ -54,6 +74,12 @@ export const IPHONE_APP = Object.freeze({
   probe: RUTAS_APARATOS.manifiesto,
   // The member of that manifest that holds the household's name as the door's pages say it: the one name the app's list and notes use.
   householdField: "hogar",
+  // The contract number the app speaks and the oldest door number it works with (0: a door that predates numbering, which
+  // says neither). The door's probe answer names, in these two members of the manifest, the number it speaks and the oldest it accepts.
+  contract: CONTRATO.numero,
+  oldestDoor: 0,
+  contractField: "contrato",
+  oldestField: "contratoMinimo",
   deniedStatus: 403,
   deniedPrefix: "No se pudo entrar (",
   // The session judge's refusals that only pairing again can mend; any other refusal shows the door's own page.

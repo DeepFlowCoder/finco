@@ -165,6 +165,27 @@ since no session exists yet. When iOS ends the page's web process, the app loads
 it opened by reading it (never the answer to a form), or «Tus tarjetas». A page view the app has already replaced acts
 on nothing it reports afterwards.
 
+## Versions: the app and the door keep a numbered contract
+
+The app updates by itself in TestFlight; the Mac updates when the administrator clicks «Actualizar», and «Volver» can
+take it back. So the two can carry different versions. What they must agree on is a **contract number**
+(`CONTRATO.historial` in `scripts/lib/app-local/contrato-aparatos.mjs`, mirrored in `DoorContract.swift`). It rises
+only when one side stops understanding the other.
+
+- The door's session check (the manifest) names `contrato`, the number it speaks, and `contratoMinimo`, the oldest it
+  still accepts. The app carries `contract` (its own) and `oldestDoor` (the oldest door number it works with). A door
+  that names neither predates numbering: it speaks 0 and accepts 0.
+- `Compatibility` (FincoCore) compares them after a live session check. An app older than `contratoMinimo` shows
+  «Actualiza finco en TestFlight»; a door older than `oldestDoor` shows «finco en tu Mac necesita su actualización», which
+  only the household's administrator installs. Both keep the pairing, offer «Intentar otra vez» and never show a blank page.
+- **Rules.** A door keeps accepting a number for at least 90 days after the release that replaced it (a TestFlight build
+  lasts 90 days): an entry of the history that ends earlier is red in `contrato-app-puerta.test.mjs`. The app works with the
+  door of the previous release (`oldestDoor` is at most `contract - 1`), so «Volver» never locks phones out.
+- **Raising the number.** Add a history entry for the new number with the date of its release in the old one's
+  `reemplazadoEn`; set `aceptadoHasta` of the old one only 90 days or more after that date; raise `IPHONE_APP.contract`
+  (it follows the history) and the Swift mirror. Raise `oldestDoor` only when the door of the previous release also
+  speaks the new number's reading.
+
 ## Pairing again
 
 When the door refuses the session (revoked in «Aparatos», 30 days without use, or a pairing the door no longer accepts
@@ -245,6 +266,7 @@ Xcode or a Mac for it. The app reaches testers only through the internal group �
 
 - `swift test --package-path ios/FincoCore`: the pure rules.
 - `node --test scripts/lib/aparatos-iphone.test.mjs`: the door contract, against finco's real door handler, for both households' rows.
+- `node --test scripts/lib/contrato-app-puerta.test.mjs`: the contract number's 90-day rule and the app's previous-release rule.
 - `node --test scripts/lib/testflight.test.mjs`: the App Store Connect module (token, one host, build numbers, renewal,
   waiting for processing) against a fake API, and the opaque icon.
 - `.github/workflows/ios.yml`, on every pull request and push to `main`: the FincoCore tests, an ad hoc signed

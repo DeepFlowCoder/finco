@@ -18,7 +18,7 @@ enum SessionCheck {
         guard let (data, answer) = await send(request, to: door, wait: wait) else { return (.outage, nil) }
         let body = String(decoding: data, as: UTF8.self)
         let result = SessionProbe.classify(status: answer.statusCode, body: body)
-        return (result, result == .alive ? Household.name(inManifest: body) : nil)
+        return (result, result.opensDoor ? Household.name(inManifest: body) : nil)
     }
 
     /// The door's own «Salir» for this session, as the page's form sends it. True only when the door's answer says it

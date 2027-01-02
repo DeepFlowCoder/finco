@@ -12,6 +12,8 @@ enum Phase: Equatable {
     case connecting
     case web
     case outage(retry: OutageRetry)
+    /// The door answered, but this app and the door speak contracts that no longer match; the pairing stays.
+    case incompatible(Compatibility)
 
     /// How the test build's record of the privacy cover names the screen it uncovered.
     var name: String {
@@ -22,6 +24,7 @@ enum Phase: Equatable {
         case .connecting: return "connecting"
         case .web: return "web"
         case .outage: return "outage"
+        case .incompatible: return "incompatible"
         }
     }
 }
@@ -331,6 +334,9 @@ final class AppModel {
             pairAgain()
         case .outage:
             phase = .outage(retry: .session)
+        case .incompatible(let fit):
+            if let name = probed.name { nameSeen(name, for: door) }
+            phase = .incompatible(fit)
         }
     }
 
@@ -338,6 +344,7 @@ final class AppModel {
         switch result {
         case .alive: return "alive"
         case .outage: return "outage"
+        case .incompatible(let fit): return "incompatible \(fit)"
         case .pairAgain(let reason): return "pair-again \(reason)"
         case .door(let status): return "door \(status)"
         }
@@ -522,6 +529,10 @@ final class AppModel {
     }
 
     func retry() {
+        if case .incompatible = phase {
+            Task { if cookie != nil { await check() } else { await unlock() } }
+            return
+        }
         guard case .outage(let what) = phase else { return }
         switch what {
         case .entry(let target):
@@ -545,7 +556,7 @@ final class AppModel {
         let away = AwayClock.needsUnlock(leftAt: leftAt, now: now)
         leftAt = nil
         switch phase {
-        case .web, .connecting, .outage(retry: .session):
+        case .web, .connecting, .outage(retry: .session), .incompatible:
             guard away else { return }
             if phase == .web { bridge.closePresented() }
             lock()

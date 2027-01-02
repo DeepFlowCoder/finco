@@ -59,6 +59,10 @@ enum Copy {
         "Que el hogar esté abierto en finco de tu Mac.",
         "Que la puerta del teléfono esté encendida en «Aparatos».",
     ]
+    static let appTooOldTitle = "Actualiza finco en TestFlight"
+    static let appTooOldBody = "Tu Mac ya usa una versión de finco que esta app no entiende. Abre TestFlight en este iPhone y actualiza finco. Tu emparejamiento sigue aquí: no tienes que emparejar otra vez."
+    static let doorTooOldTitle = "finco en tu Mac necesita su actualización"
+    static let doorTooOldBody = "Esta app es más nueva que la versión de finco de tu Mac. La actualización de la Mac solo la instala el administrador del hogar. Avísale; cuando la instale, pulsa «Intentar otra vez». Tu emparejamiento sigue aquí."
     static let retry = "Intentar otra vez"
     static let ok = "Aceptar"
     static let cancel = "Cancelar"
