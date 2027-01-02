@@ -164,7 +164,7 @@ struct EntryWebView: UIViewRepresentable {
                 guard let self, !self.taken else { return }
                 let host = self.target.door.host
                 guard let cookie = cookies.first(where: {
-                    $0.name == DoorContract.cookie && $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() == host
+                    $0.name == self.target.door.cookieName && $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() == host
                 }) else {
                     if afterRedirect { self.waitForCookie() }
                     return

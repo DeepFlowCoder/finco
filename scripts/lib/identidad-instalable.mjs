@@ -80,6 +80,15 @@ const NOMBRE_DE_FINCO = "finco";
 const escaparAtributo = (t) => t.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
 /**
+ * The household's own name in the manifest the iPhone app's session check reads, under `campo` (`IPHONE_APP.householdField`):
+ * the same name the door's pages say, whatever the installed web app is called. Other answers pass untouched.
+ */
+export function conHogarEnManifiesto(r, campo, nombre) {
+  if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "").startsWith("application/manifest+json")) return r;
+  return { ...r, cuerpo: JSON.stringify({ ...JSON.parse(r.cuerpo), [campo]: nombre }) };
+}
+
+/**
  * The same response with the household's web name: the home-screen title and the manifest of a second household say
  * which household it is, so two icons on one phone are told apart. Row 1's name is «finco» and the response is returned as it is.
  * The pages are composed once for every installation, so the name is applied at the door that knows its row.

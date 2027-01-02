@@ -8,7 +8,8 @@ import Foundation
 public struct OpenSessionNotices: Codable, Equatable {
     public struct Notice: Codable, Equatable {
         public let id: UUID
-        /// The Mac's tailnet name and when «Entrar» was sent: «Aparatos» on that Mac lists the session in its
+        /// The door's id (the Mac's tailnet name and the door's port; a notice kept by the first version holds the bare name) and
+        /// when «Entrar» was sent: «Aparatos» on that Mac lists the session in its
         /// «Emparejado» column at about that time.
         public let host: String
         public let sentAt: Date

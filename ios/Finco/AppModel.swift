@@ -39,11 +39,17 @@ enum OutageRetry: Equatable {
 final class AppModel {
     private static let suggestionKey = "pairedHost"
     private static let noticesKey = "openSessionNotices"
+    private static let lastHouseholdKey = "lastHousehold"
 
     private(set) var phase: Phase
     /// The paired door and its session, read together from the Keychain with Face ID and dropped when the app locks.
     private(set) var door: Door?
     private(set) var cookie: String?
+    /// The pairings this iPhone keeps, read from the Keychain's attributes without Face ID. Nothing lists another
+    /// household than these, and the app never asks a door for one.
+    private(set) var book: PairingBook
+    /// The household the app opens or shows: the last one used while it is still paired. Its id is its door's.
+    private(set) var selectedID: String?
     /// The Mac's name the pairing form starts with: the last one used, kept in the app's defaults as a suggestion only.
     private(set) var suggestedHost: String
     /// A new value makes a new web view, with a new non-persistent store: nothing a page kept outlives a lock.
@@ -103,6 +109,8 @@ final class AppModel {
             .flatMap { try? JSONDecoder().decode(OpenSessionNotices.self, from: $0) } ?? OpenSessionNotices()
         kept.launched()
         notices = kept
+        book = PairingBook(Vault.households())
+        selectedID = UserDefaults.standard.string(forKey: Self.lastHouseholdKey)
         phase = Vault.exists() ? .locked(message: nil) : .pairing(again: false, message: nil)
         saveNotices()
     }
@@ -127,8 +135,12 @@ final class AppModel {
         // «Entrar» spends the code and opens a session at the door: an iPhone that could not keep it would leave a live
         // row in «Aparatos» with no app behind it. Both checks come before the code is spent.
         guard Vault.canProtect() else { return phase = .pairing(again: pairingAgain, message: Copy.cannotKeep) }
-        // What is left of an earlier pairing goes first: a new one could not take its place in the Keychain.
-        guard Vault.clear() else { return phase = .pairing(again: pairingAgain, message: Copy.forgetFailed) }
+        // What is left of an earlier pairing of this same household goes first: a new one could not take its place in the
+        // Keychain. Another household's pairing stays.
+        guard Vault.clear(target.door.id) else { return phase = .pairing(again: pairingAgain, message: Copy.forgetFailed) }
+        // The household's item is gone, so it leaves the list and the selection with it.
+        book.remove(target.door.id)
+        if selectedID == target.door.id { select(nil) }
         phase = .entering(target, attempt: attempt)
     }
 
@@ -144,7 +156,7 @@ final class AppModel {
         attempt += 1
         if let entry = shownEntry, let sentAt = entry.leave() {
             leftEntries[entry.id] = entry
-            notices.wait(entry.id, host: entry.target.door.host, sentAt: sentAt)
+            notices.wait(entry.id, host: entry.target.door.id, sentAt: sentAt)
             saveNotices()
         }
         phase = .pairing(again: pairingAgain, message: nil)
@@ -158,12 +170,16 @@ final class AppModel {
             return await close(entry, cookie: value, closedMessage: nil)
         }
         do {
-            try Vault.save(StoredPairing(door: entry.target.door, cookie: value))
+            let door = entry.target.door
+            try Vault.save(StoredPairing(door: door, cookie: value))
         } catch {
             // The door already spent the code and opened the session: close it there, so «Aparatos» lists it revoked.
             return await close(entry, cookie: value, closedMessage: Copy.storeFailedClosed)
         }
         UserDefaults.standard.set(entry.target.door.host, forKey: Self.suggestionKey)
+        // The door says the household's name at its first session check, which this pairing's Face ID opening makes.
+        book.keep(Household(door: entry.target.door, name: Household.fallbackName(for: entry.target.door)))
+        select(entry.target.door.id)
         pairingAgain = false
         record("paired")
         // The cookie may come while the app is away: the lock screen waits under the cover, and Face ID with it.
@@ -175,7 +191,7 @@ final class AppModel {
     /// that an app that ends before the answer still shows it on its next launch; a close the door did not confirm shows
     /// it at once. Only the attempt still on screen goes back to pairing, saying `closedMessage` once the door confirmed.
     private func close(_ entry: EntryWebView.Coordinator, cookie: String, closedMessage: String?) async {
-        let host = entry.target.door.host, sentAt = entry.sentAt ?? Date()
+        let host = entry.target.door.id, sentAt = entry.sentAt ?? Date()
         notices.wait(entry.id, host: host, sentAt: sentAt)
         saveNotices()
         let closed = await SessionCheck.signOut(door: entry.target.door, cookie: cookie)
@@ -196,7 +212,7 @@ final class AppModel {
     func leftEntryEnded(_ entry: EntryWebView.Coordinator, mayBeOpen: Bool) {
         guard leftEntries.removeValue(forKey: entry.id) != nil else { return }
         if mayBeOpen {
-            notices.show(entry.id, host: entry.target.door.host, sentAt: entry.sentAt ?? Date())
+            notices.show(entry.id, host: entry.target.door.id, sentAt: entry.sentAt ?? Date())
         } else {
             notices.settle(entry.id)
         }
@@ -263,7 +279,13 @@ final class AppModel {
         record("ask")
         phase = .locked(message: nil)
         let started = operation
-        let asked = Vault.ask(reason: Copy.unlockReason)
+        // The household this opening is for is read first: a change of selection while Face ID waits is another opening.
+        guard let opening = book.opening(last: selectedID)?.id ?? selectedID else {
+            authenticating = false
+            return pairAgain()
+        }
+        if selectedID != opening { select(opening) }
+        let asked = Vault.ask(opening, reason: Copy.unlockReason)
         let result = await asked.value
         keychainReads += TestMode.takeReadNotes()
         authenticating = false
@@ -279,6 +301,7 @@ final class AppModel {
             // The time away is kept: if the app left while Face ID was being answered, coming back still counts it.
             door = stored.door
             cookie = stored.cookie
+            select(stored.door.id)
             await check()
         case .failure(VaultError.missing):
             pairAgain()
@@ -292,7 +315,8 @@ final class AppModel {
         operation += 1
         let mine = operation
         phase = .connecting
-        let result = await SessionCheck.run(door: door, cookie: cookie)
+        let probed = await SessionCheck.probe(door: door, cookie: cookie)
+        let result = probed.result
         guard mine == operation else {
             staleChecks += 1
             lastStaleCheck = Self.name(of: result)
@@ -300,6 +324,7 @@ final class AppModel {
         }
         switch result {
         case .alive, .door:
+            if let name = probed.name { nameSeen(name, for: door) }
             webEpoch += 1
             phase = .web
         case .pairAgain:
@@ -348,12 +373,104 @@ final class AppModel {
         operation += 1
         cookie = nil
         webEpoch += 1
-        return Vault.clear()
+        guard let id = door?.id ?? selectedID else { return true }
+        forgottenName = book.household(id)?.name
+        // Only this household's pairing goes; every other household stays paired and signed in at its own door.
+        book.remove(id)
+        if selectedID == id { select(nil) }
+        door = nil
+        return Vault.clear(id)
     }
 
     /// The web view could not take the cookie into its store, so no page of the door would open with it.
     func sessionUnusable() {
         pairAgain()
+    }
+
+    // MARK: households
+
+    /// The household whose pairing was just forgotten, for the pairing screen's help.
+    private(set) var forgottenName: String?
+    /// The Keychain's answer to the last rename, shown in the test build only.
+    private(set) var renameStatus = ""
+
+    /// The name a notice names its door's household by: the list's, else the row's.
+    func householdName(forDoorID id: String) -> String? {
+        book.household(id)?.name ?? Household.fallbackName(forDoorID: id)
+    }
+
+    /// The list of this iPhone's pairings is open over the page, asked by the page's own «Tus hogares» link.
+    var showingHouseholds = false
+
+    /// «Personas de este hogar» in the list lets the door's own «Tus hogares» page load once, for the household open: its
+    /// people and their roles. Any other request for that page is the app's list again.
+    @ObservationIgnored private var peoplePageAllowed = false
+
+    func openPeoplePage() {
+        guard phase == .web, let door, let view = bridge.webView else { return }
+        showingHouseholds = false
+        peoplePageAllowed = true
+        view.load(URLRequest(url: door.households, timeoutInterval: 15))
+    }
+
+    /// True once for the load `openPeoplePage` asked for.
+    func takesPeoplePass() -> Bool {
+        defer { peoplePageAllowed = false }
+        return peoplePageAllowed
+    }
+
+    /// The page's «Tus hogares» link was tapped: the app answers it with its own list, never the door's page, which lists
+    /// only the household of its own door.
+    func householdsAsked() {
+        guard phase == .web else { return }
+        showingHouseholds = true
+    }
+
+    /// The name of the household open: the household's, as its door says it.
+    var householdName: String {
+        selectedID.flatMap { book.household($0)?.name } ?? door?.host ?? ""
+    }
+
+    private func select(_ id: String?) {
+        selectedID = id
+        if let id { UserDefaults.standard.set(id, forKey: Self.lastHouseholdKey) } else { UserDefaults.standard.removeObject(forKey: Self.lastHouseholdKey) }
+    }
+
+    /// The door's manifest names the household: the list says it, and the item's label keeps it.
+    private func nameSeen(_ name: String, for door: Door) {
+        guard book.household(door.id)?.name != name else { return }
+        book.keep(Household(door: door, name: name))
+        renameStatus = "\(door.id)=\(Vault.rename(door.id, to: name))"
+    }
+
+    /// A household chosen in the list. Its own session opens with its own Face ID: nothing of the household shown is
+    /// kept for it, and its web view gets a new non-persistent store.
+    func switchTo(_ id: String) {
+        showingHouseholds = false
+        guard phase == .web, id != selectedID, book.household(id) != nil else { return }
+        bridge.closePresented()
+        select(id)
+        lock()
+        door = nil
+        requestUnlock()
+    }
+
+    /// «Emparejar otro hogar»: the pairing screen, with the way back to the household that was open.
+    func pairAnother() {
+        showingHouseholds = false
+        guard phase == .web else { return }
+        bridge.closePresented()
+        pairingAgain = false
+        lock()
+        door = nil
+        phase = .pairing(again: false, message: nil)
+    }
+
+    /// «Volver a mi hogar» on the pairing screen: Face ID again, for the household that was open or the first one kept.
+    func cancelPairing() {
+        guard case .pairing = phase, !book.isEmpty else { return }
+        phase = .locked(message: nil)
+        requestUnlock()
     }
 
     // MARK: while a page shows

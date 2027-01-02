@@ -21,8 +21,9 @@ public struct GastoDoor: Equatable, Hashable, Codable {
     /// One name for the door, the key of its key and of its lines.
     public var id: String { "\(host):\(port)" }
 
-    /// The household as the person reads it: the door says no name, so the port names it, in the order the Mac's
-    /// installations are numbered.
+    /// The household as the person reads it: the answers of the «Gasto» key name no household, so the port names it, in the
+    /// order the Mac's installations are numbered. The app's list and pages name a household by the name its manifest
+    /// carries (`DoorContract.householdField`); this screen and Siri do not use it yet.
     public var household: String {
         switch port {
         case GastoContract.firstDoorPort: return "Hogar 1"

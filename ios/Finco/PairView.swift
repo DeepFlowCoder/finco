@@ -11,6 +11,7 @@ struct PairView: View {
     @State private var code = ""
     @State private var address: String
     @State private var problem: String?
+    @State private var showingAddressHelp = false
 
     init(model: AppModel, again: Bool, message: String?) {
         self.model = model
@@ -22,10 +23,15 @@ struct PairView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                // Another household is already paired: the way back to it, with Face ID.
+                if !model.book.isEmpty {
+                    Button(Copy.pairBack) { model.cancelPairing() }
+                        .accessibilityIdentifier("pair-back")
+                }
                 Text(again ? Copy.pairAgainTitle : Copy.pairTitle)
                     .font(.title2.weight(.semibold))
                     .accessibilityIdentifier("pair-title")
-                Text(again ? Copy.pairAgainHelp : Copy.pairHelp)
+                Text(again ? Copy.pairAgainHelp(household: model.forgottenName) : Copy.pairHelp)
                     .foregroundStyle(.secondary)
                 if let shown = problem ?? message {
                     Text(shown).foregroundStyle(.red).accessibilityIdentifier("pair-problem")
@@ -46,7 +52,16 @@ struct PairView: View {
                     .autocorrectionDisabled()
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("code-field")
-                Text(Copy.addressLabel).font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text(Copy.addressLabel).font(.footnote).foregroundStyle(.secondary)
+                    Button { showingAddressHelp.toggle() } label: { Image(systemName: "info.circle") }
+                        .accessibilityLabel(Copy.pairAnotherInfo)
+                        .accessibilityIdentifier("address-help-button")
+                }
+                if showingAddressHelp {
+                    Text(Copy.pairAnotherHelp).font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("address-help")
+                }
                 TextField(Copy.addressPlaceholder, text: $address)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

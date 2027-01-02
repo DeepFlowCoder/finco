@@ -9,7 +9,7 @@ import { juzgarPermisoHogar } from "./personas-hogar.mjs";
 import { claseDeRuta, escribePorLaPuerta, EXCEPCIONES_DE_ORIGEN, RUTA_DE_LLAVE, RUTAS_JSON } from "./rutas-hogar.mjs";
 import { crearJuezHogar, leerPersonas } from "./hogar-disco.mjs";
 import { instalacionDe, nombreWebDe } from "./instalaciones-hogar.mjs";
-import { conNombreWeb } from "./identidad-instalable.mjs";
+import { conNombreWeb, conHogarEnManifiesto } from "./identidad-instalable.mjs";
 import { ipDeTailnet, nodoDeWhois, TOPE_WHOIS_MS } from "./tablero-siempre.mjs";
 import { leerBytesPrivados } from "./sesiones-disco.mjs";
 import { archivoSeguro } from "./version-restaurar.mjs";
@@ -17,6 +17,8 @@ import { crearPunto, listarPuntos } from "./restauracion-disco.mjs";
 import { hoyLocal } from "./fecha-local.mjs";
 import { checkCode, MANIFEST_IN_FOLDER } from "./app-code-manifest.mjs";
 import { manejar } from "./app-local/app.mjs";
+import { nombreEnEstaPuerta } from "./app-local/hogar-de-tarjetas.mjs";
+import { IPHONE_APP } from "./app-local/contrato-aparatos.mjs";
 import { CSP_APP_LOCAL, RUTAS, RUTAS_CSV_ACTIVIDAD, RUTA_DE_ENTRADA_TELEFONO } from "./app-local/contrato.mjs";
 import { TOPE_DEL_CUERPO } from "./recepcion-pdf.mjs";
 import { TOPE_DE_LA_CAJA } from "./caja-del-libro.mjs";
@@ -226,7 +228,10 @@ export function crearManejadorHogar({ config, apagar, despachar = manejar, quien
     // vigente que acaba de autorizarla): un botón se ve sólo si el servidor lo dejaría pasar.
     // The household's own name appears only after the door authorized the request: the entry and refusal pages stay generic.
     const nombreWeb = nombreWebDe(config.instalacion);
-    if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "text/html").startsWith("text/html")) return conNombreWeb(r, nombreWeb);
+    // The manifest the app's session check reads also carries the name the door's pages say for this household.
+    if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "text/html").startsWith("text/html")) {
+      return conNombreWeb(conHogarEnManifiesto(r, IPHONE_APP.householdField, nombreEnEstaPuerta({ raiz: config.raiz }, personas)), nombreWeb);
+    }
     const login = cabeceras["tailscale-user-login"];
     const clase = (m, ru, c) => ({ ok: juzgarPermisoHogar({ login, metodo: m, ruta: ru, cuerpo: c }, personas).ok, clase: claseDeRuta(m, ru, c) });
     return conNombreWeb({ ...r, cuerpo: caraDelHogar(r.cuerpo, { persona: permiso.persona, clase }) }, nombreWeb);

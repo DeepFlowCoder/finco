@@ -34,7 +34,7 @@ struct LockView: View {
             // it too, when «Abrir con Face ID» would still open the pairing, so the note says what the tap gives up.
             if message != nil {
                 VStack(spacing: 8) {
-                    Text(Copy.lockPairAgainNote).font(.footnote).foregroundStyle(.secondary)
+                    Text(Copy.lockPairAgainNote(household: model.householdName)).font(.footnote).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("lock-pair-again-note")
                     Button(Copy.lockPairAgain) { model.pairAgainFromLock() }

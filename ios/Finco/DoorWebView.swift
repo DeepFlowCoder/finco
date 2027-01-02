@@ -83,6 +83,11 @@ struct DoorWebView: UIViewRepresentable {
                 model.gastoLinkTapped(target)
                 return
             }
+            if action.targetFrame?.isMainFrame != false, action.request.httpMethod == "GET", door.isHouseholds(url), !model.takesPeoplePass() {
+                decisionHandler(.cancel)
+                model.householdsAsked()
+                return
+            }
             if action.targetFrame?.isMainFrame == true {
                 loadingRead = action.request.httpMethod == "GET" && door.contains(url) ? url : nil
             }
@@ -111,7 +116,7 @@ struct DoorWebView: UIViewRepresentable {
                 let cookies = await cookieStore.allCookies()
                 guard !self.retired else { return }
                 let kept = cookies.contains {
-                    $0.name == DoorContract.cookie && $0.value == self.cookie
+                    $0.name == self.door.cookieName && $0.value == self.cookie
                         && $0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased() == host
                 }
                 if !kept { self.model.signedOut() }

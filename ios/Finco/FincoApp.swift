@@ -60,6 +60,8 @@ struct RootView: View {
                     Text(model.lastStaleCheck).accessibilityIdentifier("last-stale-check")
                     Text(verbatim: String(model.entriesLeftWaiting)).accessibilityIdentifier("entries-left-waiting")
                     Text(verbatim: String(model.pageProcess)).accessibilityIdentifier("page-process")
+                    Text(verbatim: model.selectedID ?? "").accessibilityIdentifier("household-id")
+                    Text(verbatim: model.renameStatus).accessibilityIdentifier("household-rename")
                     #if DEBUG
                     if TestMode.primesFaceID { FaceIDPrimer() }
                     #endif
@@ -83,12 +85,66 @@ struct RootView: View {
             ConnectingView()
         case .web:
             if let door = model.door, let cookie = model.cookie {
+                // One household's door and session per view: a switch is a new view with its own non-persistent store.
                 DoorWebView(model: model, door: door, cookie: cookie)
-                    .id(model.webEpoch)
+                    .id("\(door.id) \(model.webEpoch)")
+                    .sheet(isPresented: Bindable(model).showingHouseholds) { HouseholdList(model: model) }
             }
         case .outage:
             OutageView(model: model)
         }
+    }
+}
+
+/// This iPhone's pairings, opened by the page's own «Tus hogares» link: the households it keeps, «Personas de este hogar» (the door's own page for the open household) and «Emparejar otro hogar».
+/// Only what the Keychain keeps is listed; no door lists another household and the app never asks one. One pairing shows
+/// itself as a plain row, with the way to pair another.
+struct HouseholdList: View {
+    let model: AppModel
+
+    var body: some View {
+        NavigationStack {
+            List {
+                // A phone with one pairing shows the open household as a plain row: nothing to choose.
+                if !model.book.showsSwitcher, let open = model.selectedID.flatMap({ model.book.household($0) }) {
+                    Section {
+                        Label(open.name, systemImage: "checkmark").accessibilityIdentifier("household-open")
+                    }
+                }
+                if model.book.showsSwitcher {
+                    Section {
+                        ForEach(model.book.households) { household in
+                            Button {
+                                model.switchTo(household.id)
+                            } label: {
+                                if household.id == model.selectedID {
+                                    Label(household.name, systemImage: "checkmark")
+                                } else {
+                                    Text(household.name)
+                                }
+                            }
+                            .accessibilityIdentifier("household-\(household.door.port)")
+                        }
+                    }
+                }
+                Section {
+                    Button(Copy.householdPeople) { model.openPeoplePage() }
+                        .accessibilityIdentifier("household-people")
+                    Button(Copy.pairAnother) { model.pairAnother() }
+                        .accessibilityIdentifier("pair-another")
+                }
+            }
+            .navigationTitle(Copy.householdsTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Copy.closeList) { model.showingHouseholds = false }
+                        .accessibilityIdentifier("households-close")
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .accessibilityIdentifier("household-list")
     }
 }
 
@@ -121,7 +177,7 @@ struct NoticeBanner: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(Copy.openSessionTitle).font(.subheadline.weight(.semibold))
             ForEach(model.notices.shown, id: \.id) { notice in
-                Text(Copy.openSessionRow(host: notice.host, sentAt: AparatosTime.label(notice.sentAt),
+                Text(Copy.openSessionRow(host: notice.host, household: model.householdName(forDoorID: notice.host), sentAt: AparatosTime.label(notice.sentAt),
                                          zone: AparatosTime.zone(notice.sentAt)))
                     .accessibilityIdentifier("open-session-notice-line")
             }

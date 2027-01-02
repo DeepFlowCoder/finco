@@ -57,7 +57,7 @@ function hogar(t, { rol = "escritura" } = {}) {
   let nodo = { id: "nodo-iphone", login: PAREJA };
   const deps = { puerta: async () => ({ estado: "encendida", programa: null }), nombreTailnet: async () => ({ nombre: NOMBRE_SINT, motivo: null }), ahora: () => ahora };
   const receptor = crearManejadorHogar({ config, apagar() {}, version() {}, reloj: () => ahora, quienEs: () => nodo, despachar: (p) => manejar(p) });
-  const base = { host: `${NOMBRE_SINT}:${IPHONE_APP.port}`, "tailscale-user-login": PAREJA, "x-forwarded-for": "100.64.0.2" };
+  const base = { host: `${NOMBRE_SINT}:${IPHONE_APP.ports[0]}`, "tailscale-user-login": PAREJA, "x-forwarded-for": "100.64.0.2" };
   // What the app sends: JSON, no Origin, the key as a bearer (`GastoURLSessionTransport`).
   const post = (ruta, cuerpo, llave, metodo = "POST") => receptor({ metodo, ruta, remoto: "127.0.0.1", formato: "json", cuerpo,
     cabeceras: { ...base, ...(llave ? { authorization: `Bearer ${llave}` } : {}) } });
@@ -67,10 +67,10 @@ function hogar(t, { rol = "escritura" } = {}) {
     const r = await manejar({ metodo: "POST", ruta: RUTAS.aparatosEmparejar, consulta: {}, cuerpo: { persona: "pareja" }, ctx: { rutas: config.rutas, raiz, aparatos: deps } });
     const codigo = /class="ap-codigo">([^<]+)</.exec(String(r.cuerpo))[1];
     const entrada = await receptor({ metodo: "POST", ruta: "/entrar", remoto: "127.0.0.1", formato: "form", cuerpo: { codigo },
-      cabeceras: { ...base, origin: `http://${NOMBRE_SINT}:${IPHONE_APP.port}` } });
+      cabeceras: { ...base, origin: `http://${NOMBRE_SINT}:${IPHONE_APP.ports[0]}` } });
     const cookie = entrada.cabeceras["set-cookie"].split(";")[0];
     return (metodo, ruta) => receptor({ metodo, ruta, remoto: "127.0.0.1", formato: "form", cuerpo: {},
-      cabeceras: { ...base, origin: `http://${NOMBRE_SINT}:${IPHONE_APP.port}`, cookie } });
+      cabeceras: { ...base, origin: `http://${NOMBRE_SINT}:${IPHONE_APP.ports[0]}`, cookie } });
   };
   const aparatosAtajo = async () => {
     const r = await aparatos.emparejarAtajo({ dir: config.dir, raiz, persona: "pareja", deps });
@@ -126,7 +126,7 @@ test("the Swift mirror holds exactly the values the app reads, each one finco's 
   };
   assert.deepEqual(Object.keys(swift).sort(), Object.keys(esperado).sort());
   for (const [clave, valor] of Object.entries(esperado)) assert.deepEqual(Array.isArray(valor) ? [...swift[clave]].sort() : swift[clave], Array.isArray(valor) ? [...valor].sort() : valor, clave);
-  assert.equal(swift.firstDoorPort, IPHONE_APP.port, "the first household's door is the one the browser pairing already reads");
+  assert.equal(swift.firstDoorPort, IPHONE_APP.ports[0], "the first household's door is the one the browser pairing already reads");
   assert.deepEqual(swift.notPaired.filter((m) => !(m in MOTIVOS_DE_SESION)), [], "only words the session judge says");
 });
 

@@ -43,4 +43,28 @@ final class DoorTests: XCTestCase {
         #endif
         XCTAssertEqual(door.cookieHeader(value: "tok_sint"), "hogar_sesion=tok_sint")
     }
+
+    // Intent (docs/iphone.md, «Households»): each household is its own door, with its own port and cookie name, and a
+    // page or a session of one is never the other's.
+    func testTwoHouseholdsOnOneMacAreTwoDoors() throws {
+        let second = Door(host: "maquina-sint.tail0000.ts.net", row: 2)
+        XCTAssertNotEqual(door, second)
+        XCTAssertNotEqual(door.id, second.id)
+        XCTAssertEqual(second.home.absoluteString, "http://maquina-sint.tail0000.ts.net:8194/tarjetas")
+        XCTAssertEqual(second.origin, "http://maquina-sint.tail0000.ts.net:8194")
+        XCTAssertFalse(door.contains(second.home))
+        XCTAssertFalse(second.contains(door.home))
+        XCTAssertFalse(second.isEntry(URL(string: "http://maquina-sint.tail0000.ts.net:8094/entrar")!))
+        // The page's own «Tus hogares» link is the app's to answer, and only on its own door.
+        XCTAssertTrue(second.isHouseholds(URL(string: "http://maquina-sint.tail0000.ts.net:8194/hogares")!))
+        XCTAssertTrue(second.isHouseholds(second.households))
+        XCTAssertEqual(second.households.absoluteString, "http://maquina-sint.tail0000.ts.net:8194/hogares")
+        XCTAssertFalse(second.isHouseholds(URL(string: "http://maquina-sint.tail0000.ts.net:8094/hogares")!))
+        XCTAssertFalse(second.isHouseholds(URL(string: "http://maquina-sint.tail0000.ts.net:8194/hogares/crear")!))
+        XCTAssertEqual(second.cookieHeader(value: "tok_sint"), "hogar_sesion_2=tok_sint")
+        let cookie = try XCTUnwrap(HTTPCookie(properties: second.sessionCookieProperties(value: "tok_sint")))
+        XCTAssertEqual(cookie.name, "hogar_sesion_2")
+        XCTAssertNil(Door(host: "maquina-sint.tail0000.ts.net", port: 8095), "only the rows' ports are doors")
+        XCTAssertEqual(Door(host: "maquina-sint.tail0000.ts.net", port: 8194), second)
+    }
 }

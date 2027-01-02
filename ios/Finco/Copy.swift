@@ -5,7 +5,17 @@ enum Copy {
     static let pairHelp = "En finco de tu Mac, abre «Aparatos» y pulsa «Emparejar un aparato» con tu nombre. Escanea el código QR que aparece o escribe su código de 8 caracteres."
     // Shown for a refusal at the door and for a pairing this iPhone can no longer read or hand to its page, so it says
     // only what the person needs: the app does not know whether the Mac closed the session.
-    static let pairAgainHelp = "Este iPhone necesita un código nuevo para abrir finco de tu Mac. Pide uno en «Aparatos»."
+    static func pairAgainHelp(household: String?) -> String {
+        let of = household.map { " el hogar «\($0)»" } ?? " finco"
+        return "Este iPhone necesita un código nuevo para abrir\(of) de tu Mac. Pide uno en «Aparatos»."
+    }
+    static let pairAnother = "Emparejar otro hogar"
+    static let pairBack = "Volver a mi hogar"
+    static let householdsTitle = "Tus hogares en este iPhone"
+    static let householdPeople = "Personas de este hogar"
+    static let closeList = "Cerrar"
+    static let pairAnotherInfo = "Cómo emparejar otro hogar"
+    static let pairAnotherHelp = "Para el segundo hogar de tu Mac, escribe el nombre de tu Mac con el puerto que muestra «Aparatos», como tu-mac.tail0000.ts.net:8194."
     static let scanButton = "Escanear el código"
     static let codeLabel = "O escribe el código de 8 caracteres"
     static let codePlaceholder = "ABCD-EFGH"
@@ -25,8 +35,9 @@ enum Copy {
     static let storeFailedClosed = "Este iPhone no pudo guardar el emparejamiento, así que tu Mac ya cerró esa sesión. Pide otro código en «Aparatos»."
     // A session the door may have opened that this iPhone neither keeps nor saw closed (OpenSessionNotices).
     static let openSessionTitle = "Quizá quedó abierta una sesión de este iPhone"
-    static func openSessionRow(host: String, sentAt: String, zone: String) -> String {
-        "Este iPhone mandó «Entrar» a \(host) el \(sentAt), hora de este iPhone (\(zone))."
+    static func openSessionRow(host: String, household: String?, sentAt: String, zone: String) -> String {
+        let of = household.map { " (hogar «\($0)»)" } ?? ""
+        return "Este iPhone mandó «Entrar» a \(host)\(of) el \(sentAt), hora de este iPhone (\(zone))."
     }
     static let openSessionHelp = "Tu Mac pudo abrir una sesión para ese emparejamiento, que no terminó, y este iPhone no confirmó que se cerró. En «Aparatos» de esa Mac, la columna «Emparejado» usa la hora de la Mac: si tu Mac está en otra zona horaria, verás otra hora. Revoca una fila solo si es la única de navegador emparejada en ese momento. Si no la distingues de otra, no revoques ninguna: una sesión que nadie usa caduca sola."
     static let understood = "Entendido"
@@ -35,7 +46,10 @@ enum Copy {
     static let unlockButton = "Abrir con Face ID"
     static let unlockFailed = "No se pudo confirmar que eres tú."
     static let lockPairAgain = "Emparejar este iPhone otra vez"
-    static let lockPairAgainNote = "Volver a emparejar olvida el emparejamiento en este iPhone: necesitarás un código nuevo de «Aparatos». No cierra la sesión en tu Mac."
+    static func lockPairAgainNote(household: String) -> String {
+        let of = household.isEmpty ? "" : " de «\(household)»"
+        return "Volver a emparejar olvida el emparejamiento\(of) en este iPhone: necesitarás un código nuevo de «Aparatos». No cierra la sesión en tu Mac."
+    }
     static let connecting = "Conectando con tu Mac…"
     static let outageTitle = "Tu Mac no contesta"
     static let outageIntro = "Revisa, en este orden:"

@@ -175,7 +175,8 @@ jobs:
                   "test07TheBoundariesOfAnInventedPage", "test08SigningOutAndPairingByCode", "test09RevokedInAparatos",
                   "test10ASessionThisIPhoneCannotKeep", "test11AnEntrarLeftBeforeItsAnswer", "test12FiveMinutesAway",
                   "test13FiveMinutesAwayWhileFaceIDIsAsked", "test14FiveMinutesAwayWhileTheMacIsAsked",
-                  "test15NotingAnExpenseWithTheGastoKey", "test16TheGastoLinkOfThePhonePage"]
+                  "test15NotingAnExpenseWithTheGastoKey", "test16TheGastoLinkOfThePhonePage",
+                  "test17TwoHouseholdsOnTwoDoors"]
           sys.exit(0 if cases == [(name, "Passed") for name in want] else 1)
           '
 
@@ -244,7 +245,8 @@ jobs:
                   "29-entrar-left 30-notice-over-a-newer-entry 31-paired-after-a-left-entrar 32-paired-notice-read "
                   "33-locked-after-five-minutes 34-locked-after-five-minutes-face-id "
                   "35-locked-after-five-minutes-check 36-late-check-opened-nothing "
-                  "37-gasto-paired 38-gasto-noted 39-gasto-refused-key-kept 40-gasto-paired-again 41-gasto-no-key 42-gasto-page-link-paired").split()
+                  "37-gasto-paired 38-gasto-noted 39-gasto-refused-key-kept 40-gasto-paired-again 41-gasto-no-key 42-gasto-page-link-paired "
+                  "43-one-household 44-second-household 45-switcher 46-second-signed-out").split()
           kept = [(a.get("suggestedHumanReadableName", ""), a.get("exportedFileName", ""))
                   for test in json.load(open(os.path.join(folder, "manifest.json")))
                   for a in test.get("attachments", [])]

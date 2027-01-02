@@ -155,6 +155,12 @@ final class JourneyTests: XCTestCase {
         try await theGastoLinkOfThePhonePage()
     }
 
+    func test17TwoHouseholdsOnTwoDoors() async throws {
+        try await begin()
+        guard try await toCardsOnANewPairing() != nil else { return }
+        try await twoHouseholdsOnTwoDoors()
+    }
+
     // MARK: each case's start
 
     /// The test host back to a door that answers, a stand-in that forwards and holds nothing, whatever the case before
@@ -358,8 +364,9 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(app.buttons["lock-pair-again"].exists, "a lock that could not open the pairing offers pairing again")
         let note = app.staticTexts["lock-pair-again-note"]
         XCTAssertTrue(note.exists, "and says before the tap what pairing again gives up")
-        XCTAssertEqual(note.label, "Volver a emparejar olvida el emparejamiento en este iPhone: necesitarás un código "
-                       + "nuevo de «Aparatos». No cierra la sesión en tu Mac.")
+        XCTAssertTrue(note.label.hasPrefix("Volver a emparejar olvida el emparejamiento de «"), note.label)
+        XCTAssertTrue(note.label.hasSuffix(" en este iPhone: necesitarás un código nuevo de «Aparatos». No cierra la sesión en tu Mac."),
+                      note.label)
         keep("08b-keychain-refused-the-read")
         app.buttons["unlock-button"].tap()
         XCTAssertTrue(waitAsks(2, timeout: 30), "«Abrir con Face ID» asks again")
@@ -703,6 +710,125 @@ final class JourneyTests: XCTestCase {
         XCTAssertEqual(app.webViews.count, 0, "not the door's entry page")
         let closed = try await row(byCode)
         XCTAssertEqual(closed["estado"] as? String, "revocada", "that «Salir» closed the session at the door")
+    }
+
+    /// The page's own household link on «Tus tarjetas» («name ▾»): the app answers it with its own list of pairings.
+    private var householdLink: XCUIElement {
+        // The ▾ is aria-hidden, so the link's name is the household's own name the page draws: «Hogar de …».
+        app.webViews.links.matching(NSPredicate(format: "label BEGINSWITH 'Hogar de'")).firstMatch
+    }
+
+    private func openHouseholds() {
+        XCTAssertTrue(householdLink.waitForExistence(timeout: 30), "«Tus tarjetas» draws its household link")
+        householdLink.tap()
+        XCTAssertTrue(app.buttons["pair-another"].waitForExistence(timeout: 10), "the app's own list opens, not the door's page")
+    }
+
+    /// The app's own record of which household's door is open: its door's id, the Mac's name and the door's port.
+    private func householdID() -> String { app.staticTexts["household-id"].label }
+
+    /// Two invented households on one invented Mac, on two doors (8094 and 8194) with their own cookies: the first is
+    /// open on «Tus tarjetas» when this starts. One pairing shows no list of households, the second household
+    /// pairs from the page's own household link, the app's list then names both and only both, each opens with its own Face ID, and «Salir» in one
+    /// ends only that household's session.
+    private func twoHouseholdsOnTwoDoors() async throws {
+        let mac = try XCTUnwrap(self.mac, "the first pairing named the Mac")
+        XCTAssertTrue(householdLink.waitForExistence(timeout: 30), "«Tus tarjetas» names the household with its own link")
+        XCTAssertEqual(householdID(), "\(mac):8094", "the first household's door is the one open")
+        keep("43-one-household")
+        openHouseholds()
+        XCTAssertTrue(app.buttons["household-people"].exists, "the list offers the open household's people")
+        XCTAssertFalse(app.buttons["household-8094"].exists, "an iPhone with one pairing shows no household to choose")
+        XCTAssertTrue(app.staticTexts["household-open"].exists || app.otherElements["household-open"].exists, "it shows the open household as a plain row")
+        app.buttons["pair-another"].tap()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 10), "«Emparejar otro hogar» opens the pairing screen")
+        XCTAssertTrue(app.buttons["pair-back"].exists, "with a household paired, the pairing screen offers the way back")
+
+        // The second household's door, its own «Aparatos» and a code that only it drew.
+        let started = try await control.get("/second/start")
+        XCTAssertEqual(started["second"] as? String, "started")
+        let pair = try await control.get("/second/pair")
+        let qr = try XCTUnwrap(pair["url"] as? String)
+        XCTAssertEqual(URL(string: qr)?.port, 8194, "the second household's QR names its own door: \(qr)")
+        let code = try XCTUnwrap(pair["code"] as? String)
+        let address = app.textFields["address-field"]
+        // A tap at the field's right edge puts the cursor after the Mac's name the field already holds, so the deletes clear all of it.
+        address.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        if let held = address.value as? String, !held.isEmpty, held != address.placeholderValue {
+            address.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count))
+        }
+        address.typeText("\(mac):8194")
+        typeCode(code)
+        XCTAssertTrue(enter.waitForExistence(timeout: doorAndWebKit), "the second household's code opens its entry page")
+        let asked = asks()
+        enter.tap()
+        XCTAssertTrue(waitAsks(asked + 1, timeout: doorAndWebKit), "storing the second session asks Face ID to read it back")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "the second household opens on its own «Tus tarjetas»")
+        XCTAssertEqual(householdID(), "\(mac):8194", "the second household's door is the one open")
+        XCTAssertTrue(app.webViews.links.matching(NSPredicate(format: "label == 'Hogar de los padres'")).firstMatch.waitForExistence(timeout: 10),
+                      "the second household's page says the name the list gives it")
+        keep("44-second-household")
+
+        // Each door holds one session of this iPhone, and the second pairing opened none at the first.
+        let firstRows = try await devices().filter { $0["estado"] as? String == "viva" }
+        let secondRows = try await control.get("/second/devices")
+        let secondLive = (secondRows["rows"] as? [[String: Any]] ?? []).filter { $0["estado"] as? String == "viva" }
+        XCTAssertEqual(firstRows.count, 1, "the first household's «Aparatos» lists one live browser")
+        XCTAssertEqual(secondLive.count, 1, "the second household's «Aparatos» lists one live browser")
+
+        // The Keychain took the second household's name, and a new start lists both by it and opens the last one with its own Face ID.
+        XCTAssertTrue(app.staticTexts["household-rename"].label.hasSuffix(":8194=0"),
+                      "the Keychain took the name on the second item: \(app.staticTexts["household-rename"].label)")
+        relaunch()
+        XCTAssertTrue(waitAsks(1, timeout: 30), "a start with two pairings asks one Face ID")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "and opens the household that was open")
+        XCTAssertEqual(householdID(), "\(mac):8194", "the last household is the one that opens")
+        openHouseholds()
+        XCTAssertTrue(app.buttons["household-8194"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["household-8194"].label.contains("Hogar de los padres"),
+                      "a new start lists the second household by the name its door said: \(app.buttons["household-8194"].label)")
+        XCTAssertTrue(app.buttons["household-8094"].label.contains("Hogar de Capitán sintético"),
+                      "and the first by the name its own page says: \(app.buttons["household-8094"].label)")
+        XCTAssertTrue(app.buttons["pair-another"].exists, "and «Emparejar otro hogar»")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier MATCHES 'household-[0-9]+'")).count, 2,
+                       "it lists this iPhone's pairings and no other")
+        keep("45-switcher")
+        let beforeSwitch = asks()
+        app.buttons["household-8094"].tap()
+        XCTAssertTrue(waitAsks(beforeSwitch + 1, timeout: 60), "opening another household asks Face ID")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "the first household opens on its own «Tus tarjetas»")
+        XCTAssertEqual(householdID(), "\(mac):8094")
+        let afterFirst = try await devices().filter { $0["estado"] as? String == "viva" }
+        XCTAssertEqual(afterFirst.count, 1, "switching opened no other session at the first door")
+
+        // «Salir» in the second household ends only that household's session.
+        openHouseholds()
+        app.buttons["household-8194"].tap()
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "the second household opens again")
+        XCTAssertEqual(householdID(), "\(mac):8194")
+        let salir = app.webViews.buttons["Salir"].firstMatch
+        XCTAssertTrue(reveal(salir, towardTheTop: true), "the door's pages offer «Salir»")
+        salir.tap()
+        XCTAssertTrue(pairTitle.waitForExistence(timeout: 30), "«Salir» ends on the app's own pairing screen")
+        let secondAfter = try await control.get("/second/devices")
+        let secondStates = (secondAfter["rows"] as? [[String: Any]] ?? []).map { $0["estado"] as? String ?? "" }
+        XCTAssertEqual(secondStates, ["revocada"], "«Salir» closed the second household's session at its door")
+        let firstStill = try await devices().filter { $0["estado"] as? String == "viva" }
+        XCTAssertEqual(firstStill.count, 1, "the first household's session stays live")
+        XCTAssertTrue(app.buttons["pair-back"].exists, "the first household is still paired")
+        keep("46-second-signed-out")
+        let beforeBack = asks()
+        app.buttons["pair-back"].tap()
+        XCTAssertTrue(waitAsks(beforeBack + 1, timeout: 60), "going back asks Face ID")
+        XCTAssertTrue(matchFace(until: cards, timeout: 90), "the first household opens, with no list: only one is paired")
+        XCTAssertEqual(householdID(), "\(mac):8094")
+        openHouseholds()
+        XCTAssertFalse(app.buttons["household-8194"].exists, "a household signed out is no longer listed")
+        _ = try await control.get("/second/stop")
+        // «Personas de este hogar» lets the door's own «Tus hogares» page load, and the app's list closes.
+        app.buttons["household-people"].tap()
+        XCTAssertTrue(app.webViews.staticTexts["Tus hogares"].firstMatch.waitForExistence(timeout: 30), "the door's own «Tus hogares» page loads")
+        XCTAssertFalse(app.buttons["pair-another"].exists, "and the app's list is closed")
     }
 
     /// `mine` is the app's own browser row, the only one live when the case starts.
