@@ -77,6 +77,12 @@ struct DoorWebView: UIViewRepresentable {
                 model.entryPageAsked()
                 return
             }
+            // The phone page's «Conectar el atajo «Gasto»» link goes to Shortcuts; the app takes it and pairs the key itself.
+            if action.navigationType == .linkActivated, let target = GastoPairing.target(ofTapped: url, pairedDoor: door) {
+                decisionHandler(.cancel)
+                model.gastoLinkTapped(target)
+                return
+            }
             if action.targetFrame?.isMainFrame == true {
                 loadingRead = action.request.httpMethod == "GET" && door.contains(url) ? url : nil
             }

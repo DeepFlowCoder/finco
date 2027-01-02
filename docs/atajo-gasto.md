@@ -61,6 +61,31 @@ Abre sólo `POST /anotar/linea`, en JSON. Cualquier otra ruta o página con la l
 La puerta exige `Origin` de la propia puerta a todo POST; esa excepción (sin `Origin`) existe sólo para dos rutas,
 en JSON: `POST /anotar/linea` con llave y `POST /atajo/emparejar` con código (`EXCEPCIONES_DE_ORIGEN` en `rutas-hogar.mjs`).
 
+## The native app as a second client of this key
+
+The iPhone app (`docs/iphone.md`) redeems the same «Gasto» pairing and sends with the same key; the door does not change.
+It serves Siri («Anota un gasto en finco», Shortcuts, the Action button) and the times the Mac does not answer; with a
+connection the message flow above stays the way to note an expense.
+
+- **Pairing:** `POST /atajo/emparejar` with the code from the «Aparatos» QR (`/atajo/emparejar?codigo=…`), typed, or from
+  the link the phone page's «Conectar el atajo «Gasto»» button offers, which the app takes instead of opening Shortcuts.
+  It reads only `estado`, `llave` and `ruta`. A person who only reads gets `rol-sin-permiso` and no key; the screen says
+  the owner can allow it in «Aparatos».
+- **The key:** kept in its own Keychain item with no biometry, readable after the first unlock and on this device only, so
+  Siri works while the iPhone is locked. It opens only `POST /anotar/linea`. The session key behind Face ID is another item.
+- **The queue:** every line (one line, one expense) is added to an on-device file, excluded from backup, with its `id`, its
+  `capturada` date, and the door (host and port) and household it was noted in, before it is sent. Lines go only to their
+  own door with that door's key, in batches of 50; only results whose `estado` is not `pendiente` leave the queue, the rest
+  stay and are resent, which the door takes safely by `id`. A line never moves to another door when the household changes.
+  With two households the screen and Siri ask «¿En qué hogar?»; the door names no household, so the app labels a door by
+  its port (8094 «Hogar 1», 8194 «Hogar 2»).
+- **Refusals:** `sin-sesion`, `sesion-caducada`, `sesion-revocada`, `nodo-cambio` and `dispositivo-distinto` mean the
+  iPhone stopped being paired: the queue is kept, the screen says how many expenses wait and offers pairing again.
+- **Shown:** only the door's own words, «Anotado», «Por revisar» and «Negado», and what happened to the line on the iPhone.
+- **Tested:** `scripts/lib/atajo-gasto-iphone.test.mjs` pins the link and the response fields the app parses, read from
+  finco's own source and door; `ios/FincoCore` tests the queue rules; journey case 15 notes an expense against the real
+  door.
+
 ## Compartir: «Mandar a finco»
 
 Un tercer atajo, «Mandar a finco», sale en la hoja Compartir del iPhone (`ActionExtension`, entrada de texto): desde

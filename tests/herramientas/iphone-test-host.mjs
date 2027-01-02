@@ -20,6 +20,9 @@
 //                           draws it, `days` how far the door's clock runs from the simulator's, in whole days, and
 //                           `months` the door's own short month words, January first
 //   /revoke, /revoke?id=…   «Aparatos» revokes every live browser row, or the one row named: { revoked }
+//   /gasto/pair             «Aparatos» opens a «Gasto» pairing for the captain: { url, code }, the QR's text and code
+//   /gasto/keys             the «Gasto» keys «Aparatos» lists as live: { live }
+//   /gasto/revoke           «Aparatos» revokes every live «Gasto» key: { revoked }
 //   /door/stop, /door/start the door process itself; the stand-in answers 502 while it is down
 //   /tailscale/pass | refuse | hang   the stand-in forwards, refuses connections (Tailscale off) or never answers
 //   /switcher/mark, /switcher         the app switcher's pictures of the app, saved after the mark, each judged by
@@ -117,6 +120,7 @@ mkdirSync(process.env.FC_CANDADOS_RAIZ, { mode: 0o700 });
 const { configuracionHogar } = await import("../../scripts/lib/hogar-receptor.mjs");
 const { guardarPersonas, sesionesDeHogar } = await import("../../scripts/lib/hogar-disco.mjs");
 const { aparatos } = await import("../../scripts/lib/acciones/aparatos.mjs");
+const { llavesDeHogar } = await import("../../scripts/lib/atajo-disco.mjs");
 const { IPHONE_APP } = await import("../../scripts/lib/app-local/contrato-aparatos.mjs");
 const { RUTAS } = await import("../../scripts/lib/app-local/contrato.mjs");
 const { paginaAparatos } = await import("../../scripts/lib/app-local/pantallas/aparatos.mjs");
@@ -509,6 +513,20 @@ const ROUTES = {
     for (const row of live) {
       const r = aparatos.revocar({ dir: config.dir, persona: row.persona, id: row.id });
       if (!r.ok) throw new Error(`«Aparatos» did not revoke: ${r.motivo}`);
+    }
+    return { revoked: live.length };
+  },
+  "/gasto/pair": async () => {
+    const r = await aparatos.emparejarAtajo({ dir: config.dir, raiz: base, persona: "titular", deps: pairingDeps });
+    if (!r.ok) throw new Error(`«Aparatos» did not open the «Gasto» pairing: ${r.motivo}`);
+    return { url: r.emparejamiento.url, code: r.emparejamiento.codigo };
+  },
+  "/gasto/keys": () => ({ live: llavesDeHogar(config.dir, new Date()).filter((key) => key.estado === "viva").length }),
+  "/gasto/revoke": () => {
+    const live = llavesDeHogar(config.dir, new Date()).filter((key) => key.estado === "viva");
+    for (const key of live) {
+      const r = aparatos.revocar({ dir: config.dir, persona: key.persona, id: key.id, tipo: "atajo" });
+      if (!r.ok) throw new Error(`«Aparatos» did not revoke the «Gasto» key: ${r.motivo}`);
     }
     return { revoked: live.length };
   },
