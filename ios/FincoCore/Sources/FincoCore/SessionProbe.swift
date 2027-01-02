@@ -4,6 +4,8 @@ import Foundation
 public enum ProbeResult: Equatable {
     /// The session lives: open the door's pages.
     case alive
+    /// The session lives but the app and the door no longer understand each other: a native screen says who updates.
+    case incompatible(Compatibility)
     /// The door refused the session for a reason only pairing again mends, such as a revocation in «Aparatos» or
     /// expiry: show «Empareja este iPhone otra vez».
     case pairAgain(reason: String)
@@ -13,10 +15,23 @@ public enum ProbeResult: Equatable {
     case door(status: Int)
 }
 
+extension ProbeResult {
+    /// The door answered a live session, whether or not this app can read its pages.
+    public var opensDoor: Bool {
+        switch self {
+        case .alive, .incompatible: return true
+        default: return false
+        }
+    }
+}
+
 public enum SessionProbe {
     /// `status` and `body` are the door's answer to `GET` of the probe path with the session cookie.
     public static func classify(status: Int, body: String) -> ProbeResult {
-        if status == 200 { return .alive }
+        if status == 200 {
+            let fit = Compatibility.check(manifest: body)
+            return fit == .compatible ? .alive : .incompatible(fit)
+        }
         if MacOutage.isOutage(status: status) { return .outage }
         if status == DoorContract.deniedStatus, let reason = deniedReason(in: body), DoorContract.pairAgain.contains(reason) {
             return .pairAgain(reason: reason)

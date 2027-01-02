@@ -96,3 +96,27 @@ struct OutageView: View {
         }
     }
 }
+
+/// The app and the door no longer understand each other: says who updates, never a blank or broken page.
+struct IncompatibleView: View {
+    let model: AppModel
+    let fit: Compatibility
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 44)).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(fit == .appTooOld ? Copy.appTooOldTitle : Copy.doorTooOldTitle)
+                    .font(.title2.weight(.semibold)).accessibilityIdentifier("incompatible-title")
+                Text(fit == .appTooOld ? Copy.appTooOldBody : Copy.doorTooOldBody)
+                    .accessibilityIdentifier("incompatible-body")
+                Button(Copy.retry) { model.retry() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("retry-button")
+            }
+            .padding(32)
+        }
+    }
+}

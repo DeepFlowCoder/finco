@@ -88,6 +88,12 @@ export function conHogarEnManifiesto(r, campo, nombre) {
   return { ...r, cuerpo: JSON.stringify({ ...JSON.parse(r.cuerpo), [campo]: nombre }) };
 }
 
+/** The manifest with the contract numbers the door speaks and accepts (`IPHONE_APP.contractField`, `oldestField`). Other answers pass untouched. */
+export function conContratoEnManifiesto(r, { campo, campoMinimo, numero, minimo }) {
+  if (typeof r?.cuerpo !== "string" || !String(r.tipo ?? "").startsWith("application/manifest+json")) return r;
+  return { ...r, cuerpo: JSON.stringify({ ...JSON.parse(r.cuerpo), [campo]: numero, [campoMinimo]: minimo }) };
+}
+
 /**
  * The same response with the household's web name: the home-screen title and the manifest of a second household say
  * which household it is, so two icons on one phone are told apart. Row 1's name is «finco» and the response is returned as it is.

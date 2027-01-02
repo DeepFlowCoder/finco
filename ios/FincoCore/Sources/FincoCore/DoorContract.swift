@@ -17,6 +17,12 @@ public enum DoorContract {
     public static let signOutStatus = 303
     public static let probe = "/manifest.webmanifest"
     public static let householdField = "hogar"
+    /// The contract number this app speaks, and the oldest door number it works with: the door's previous release.
+    /// 0 is a door that predates numbering, which names neither number.
+    public static let contract = 1
+    public static let oldestDoor = 0
+    public static let contractField = "contrato"
+    public static let oldestField = "contratoMinimo"
     public static let deniedStatus = 403
     public static let deniedPrefix = "No se pudo entrar ("
     public static let pairAgain: Set<String> = ["sin-sesion", "sesion-revocada", "sesion-caducada", "nodo-cambio", "dispositivo-distinto"]

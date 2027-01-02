@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { IPHONE_APP } from "./app-local/contrato-aparatos.mjs";
+import { IPHONE_APP, CONTRATO } from "./app-local/contrato-aparatos.mjs";
 import { FILAS_DE_HOGAR, instalacionDe, registrarInstalacion } from "./instalaciones-hogar.mjs";
 import { aparatos } from "./acciones/aparatos.mjs";
 import { RUTAS_TARJETAS } from "./app-local/contrato-tarjetas.mjs";
@@ -149,6 +149,19 @@ test("the «Aparatos» QR, the entry page, the cookie and the session check are 
   assert.equal((await h.sonda(cookie)).codigo, 200, "the session check answers 200 while the session lives");
   assert.equal(JSON.parse((await h.sonda(cookie)).cuerpo)[IPHONE_APP.householdField], "Hogar de Capitán sintético", "an unlisted first household is named as its pages name it");
   assert.deepEqual(h.sesiones().map((s) => [s.persona, s.estado]), [["titular", "viva"]], "one more browser row in «Aparatos»");
+});
+
+test("the session check names the contract number the door speaks and the oldest it accepts", async (t) => {
+  const h = hogar(t);
+  const { cookie } = await h.emparejar();
+  const manifiesto = JSON.parse((await h.sonda(cookie)).cuerpo);
+  assert.equal(manifiesto[IPHONE_APP.contractField], CONTRATO.numero);
+  assert.equal(manifiesto[IPHONE_APP.oldestField], CONTRATO.minimo);
+  assert.ok(manifiesto[IPHONE_APP.oldestField] <= IPHONE_APP.contract && IPHONE_APP.contract <= manifiesto[IPHONE_APP.contractField],
+    "the app of this commit is inside the window its own door accepts");
+  const otro = hogar(t, { fila: 2 });
+  const { cookie: cookie2 } = await otro.emparejar();
+  assert.equal(JSON.parse((await otro.sonda(cookie2)).cuerpo)[IPHONE_APP.contractField], CONTRATO.numero, "every household's door speaks the same contract");
 });
 
 test("a second household's own door draws its QR on its row's port and opens a session only under its row's cookie", async (t) => {

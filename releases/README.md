@@ -209,6 +209,11 @@ no longer typed apart (`NOTAS_ES` does not grow). The release page carries the E
    to TestFlight there, because the key lives in an environment that only version tags may use. It needs `publicar` only,
    so a red `testflight` leaves the version published and verified; re-running that job repeats it.
 
+Before publishing a version that changes `CONTRATO.historial` (`docs/iphone.md` «Versions»), check that no number it drops
+was replaced less than 90 days ago: TestFlight updates phones by itself and the Mac can go back, so the door keeps accepting
+the numbers of builds a phone may still hold (`contrato-app-puerta.test.mjs` fails otherwise). «Volver» to the previous
+release stays safe for phones because the app works with that release's door.
+
 What is rehearsed is the dmg that gets published, not a similar one. A version that fails the rehearsal stays a draft and
 nobody receives it. If `verificar` fails, the version is already public (published tags and versions are not rewritten):
 fix it with a patch.
