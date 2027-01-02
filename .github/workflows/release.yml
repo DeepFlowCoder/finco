@@ -418,22 +418,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Start the TestFlight build on the tag and wait for it
-        run: |
-          gh api "repos/$GH_REPO/contents/.github/workflows/testflight.yml?ref=$VERSION" --silent \
-            || { echo "::notice::$VERSION predates the TestFlight workflow: its iPhone build is not made"; exit 0; }
-          INICIO="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          gh workflow run testflight.yml --ref "$VERSION"
-          ID=""
-          for _ in $(seq 1 30); do
-            ID="$(gh run list --workflow testflight.yml --event workflow_dispatch --json databaseId,displayTitle,createdAt \
-              --jq "[.[] | select(.displayTitle == \"testflight $VERSION release\" and .createdAt >= \"$INICIO\")] | max_by(.createdAt) | .databaseId // empty")"
-            [ -z "$ID" ] || break
-            sleep 10
-          done
-          [ -n "$ID" ] || { echo "cannot find the TestFlight run that was just started" >&2; exit 1; }
-          echo "Waiting for TestFlight run $ID"
-          gh run watch "$ID" --exit-status --interval 30
+        run: bash ops/dev/testflight/lanzar.sh "$VERSION"
 
   verificar:
     name: check the published version

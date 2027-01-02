@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, verify } from "node:crypto";
 import test from "node:test";
 
-import { pngDelIconoIos } from "./icono-ios.mjs";
+import { pngDelIcono } from "./icono-finanzas.mjs";
 import {
   Client, Refused, finish, plan, reviewApp, tokenFromEnvironment, versionOfTag,
 } from "./testflight.mjs";
@@ -123,6 +123,22 @@ test("finish waits for processing, then adds the build unless the group takes ev
   assert.equal(automatic.seen.filter((r) => r.options.method === "POST").length, 0);
 });
 
+test("finish turns tester feedback off, and says so when Apple refuses that", async () => {
+  const on = { id: "G", attributes: { name: "Interno", isInternalGroup: true, hasAccessToAllBuilds: true, feedbackEnabled: true } };
+  const ready = [{ body: { data: [{ id: "A" }] } }, { body: { data: [row("1.13", "x", "B1")] } }, { body: { data: { attributes: { processingState: "VALID" } } } }, { body: { data: [on] } }];
+  const done = fake([...ready, { body: {} }]);
+  await finish(done.client, "1.13", "1.13", fast);
+  assert.equal(done.seen.at(-1).options.method, "PATCH");
+  assert.deepEqual(JSON.parse(done.seen.at(-1).options.body).data.attributes, { feedbackEnabled: false });
+  const said = [];
+  const refused = fake([...ready, { status: 409 }]);
+  assert.equal(await finish(refused.client, "1.13", "1.13", { ...fast, say: (line) => said.push(line) }), "Interno");
+  assert.match(said[0], /feedback stays on for Interno/);
+  const off = fake([...ready.slice(0, 3), { body: { data: [{ ...on, attributes: { ...on.attributes, feedbackEnabled: false } }] } }]);
+  await finish(off.client, "1.13", "1.13", fast);
+  assert.equal(off.seen.filter((r) => r.options.method === "PATCH").length, 0);
+});
+
 test("finish fails on an invalid build and on a build that never shows", async () => {
   const invalid = fake([{ body: { data: [{ id: "A" }] } }, { body: { data: [row("1.13", "x")] } }, { body: { data: { attributes: { processingState: "INVALID" } } } }]);
   await assert.rejects(finish(invalid.client, "1.13", "1.13", fast), /processed build 1.13 as INVALID/);
@@ -152,10 +168,10 @@ test("a built app is refused for another http rule, a test switch or a missing i
 });
 
 test("the icon is one opaque 1024 px PNG with no alpha channel, drawn the same every time", () => {
-  const png = pngDelIconoIos();
+  const png = pngDelIcono(undefined, { sangrado: true, alfa: false });
   assert.equal(png.readUInt32BE(16), 1024);
   assert.equal(png.readUInt32BE(20), 1024);
   assert.equal(png[24], 8);
   assert.equal(png[25], 2, "colour type 2 is RGB: no alpha channel");
-  assert.ok(png.equals(pngDelIconoIos()));
+  assert.ok(png.equals(pngDelIcono(undefined, { sangrado: true, alfa: false })));
 });

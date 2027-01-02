@@ -172,22 +172,25 @@ Xcode or a Mac for it. The app reaches testers only through the internal group �
   generates the project with the pinned XcodeGen, archives with cloud signing (`xcodebuild -allowProvisioningUpdates`
   with the key), stops if the archived app is not the Release app (`node scripts/testflight.mjs bundle`: one plain-http
   exception for `ts.net`, no test switch, the icon present), exports with destination `upload`, waits for Apple to
-  process the build and adds it to «Interno» (a group with automatic distribution needs no add).
+  process the build, adds it to «Interno» (a group with automatic distribution needs no add) and turns the group's
+  tester feedback off, so no screenshot leaves through TestFlight; if Apple refuses that the run says so and the upload stands.
 - **The version.** `MARKETING_VERSION` is the tag's version (`v1.13` is `1.13`). The build number always rises: the
   version itself for the first upload, then `1.13.1`, `1.13.2` for a rebuild, because iOS takes one to three integers.
   A re-run of a failed `testflight` job after an upload therefore uploads one more build.
 - **The icon** is drawn from `scripts/lib/icono-finanzas.mjs` at build time (`node scripts/icono-ios.mjs`) as one
   opaque 1024 px PNG with no alpha channel, into `ios/Finco/Assets.xcassets/AppIcon.appiconset/`, whose two
-  `Contents.json` files are the only committed part; the image is ignored by git. `ios.yml` draws it too and checks
-  that a Release build names `AppIcon` and carries `Assets.car` (App Store Connect errors 90713 and 90022).
+  `Contents.json` files are the only committed part; the image is ignored by git. `ios.yml` draws it too and runs the upload's own
+  judge (`node scripts/testflight.mjs bundle`) on its Release build: the icon named `AppIcon` with `Assets.car` (App Store
+  Connect errors 90713 and 90022), one `ts.net` http exception and no test switch.
 - **Where the key lives.** Four secrets of the environment `testflight`: `FINCO_ASC_KEY` (the `.p8`),
   `FINCO_ASC_KEY_ID`, `FINCO_ASC_ISSUER_ID` and `FINCO_ASC_TEAM_ID`, set without anyone reading them. The key needs the
   Admin role: App Manager cannot use cloud-managed distribution certificates, and `subir.sh` says so when xcodebuild
   answers «Cloud signing permission error». The App Store Connect calls are `scripts/lib/testflight.mjs`: no npm
   package, ES256 signed with `node:crypto`, and only `api.appstoreconnect.apple.com`, never following a redirect.
 - **Builds expire after 90 days.** `testflight-renew.yml` runs daily with no secret and starts `testflight.yml` with
-  `renew` on the newest published tag. That run builds the same code with a higher build number only when the newest
-  build of the version is 75 days old, and otherwise ends green having built nothing.
+  `renew` on the newest published tag (`ops/dev/testflight/lanzar.sh`, which `release.yml` uses too) and waits for that
+  run, so a failed renewal is a red scheduled run. The run builds the same code with a higher build number only when the
+  newest build of the version is 75 days old, and otherwise ends green having built nothing.
 - **Checking the key.** `testflight-key-check.yml`, run by hand with a version tag as the ref, prints only «works» or
   «does not work» and the reason. It cannot show the key's role; the first upload does.
 - **Setting it up, once, before the first version tag after this merged:** the App ID
@@ -196,7 +199,7 @@ Xcode or a Mac for it. The app reaches testers only through the internal group �
   the household's phone owner as tester; at least one registered iPhone on the team (the archive signs for development
   first); the environment `testflight` with its `v*` tag rule, created before that tag because GitHub creates a missing
   environment with no rules; and its four secrets. The environment comes first.
-- **Not yet.** The SDK rule of April 2027 (iOS 27) is the same date as Hunter's and needs an Xcode of that SDK; the
+- **Not yet.** The SDK rule of April 2027 (iOS 27) needs an Xcode of that SDK; the
   pin in `testflight.yml` and `ios.yml` moves together.
 
 ## How it is tested

@@ -22,7 +22,10 @@ and the unbroken copy passed 14 of 14:
 - the ATS judge of the built app replaced by `false`: the built-app test fails;
 - always adding to the group: the finish test fails;
 - renewal always due: the renewal test fails;
-- an alpha channel in the icon's header: the icon test fails.
+- an alpha channel in the icon's header: the icon test fails;
+- the token's lifetime, the key text in a refusal, the answer in an error, the missing-record check, the re-mint age,
+  the `vX.Y` tag pattern, an INVALID build accepted, the group choice by name, feedback left on and the `/v1/` prefix
+  dropped: each fails exactly the test that guards it.
 
 ## green
 

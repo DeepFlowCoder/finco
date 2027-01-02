@@ -58,8 +58,8 @@ export class Client {
 
   async call(method, path, query, body) {
     const url = new URL(`https://${API_HOST}${path}`);
-    // A path such as "//other.example" would change the host: nothing but Apple's API is ever asked.
-    if (url.host !== API_HOST || !path.startsWith("/v1/")) throw new Refused(`${method} ${path} is not an App Store Connect path`);
+    // The host is fixed above and only /v1/ paths are sent to it; a path such as "//other.example" is refused here.
+    if (!path.startsWith("/v1/")) throw new Refused(`${method} ${path} is not an App Store Connect path`);
     for (const [name, value] of Object.entries(query ?? {})) url.searchParams.set(name, value);
     let reply;
     try {
@@ -106,6 +106,10 @@ export class Client {
 
   addToGroup(groupId, buildId) {
     return this.call("POST", `/v1/betaGroups/${groupId}/relationships/builds`, undefined, { data: [{ type: "builds", id: buildId }] });
+  }
+
+  turnFeedbackOff(groupId) {
+    return this.call("PATCH", `/v1/betaGroups/${groupId}`, undefined, { data: { type: "betaGroups", id: groupId, attributes: { feedbackEnabled: false } } });
   }
 
   async processingState(buildId) {
@@ -156,7 +160,7 @@ export async function plan(client, version, renewAfter, now = Date.now()) {
 }
 
 /** Waits for Apple to process the uploaded build, then puts it in the internal group. Returns the group's name. */
-export async function finish(client, version, number, { waitMs = 1_800_000, pauseMs = 30_000, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), clock = Date.now } = {}) {
+export async function finish(client, version, number, { say = console.log, waitMs = 1_800_000, pauseMs = 30_000, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), clock = Date.now } = {}) {
   const appId = await client.app();
   const deadline = clock() + waitMs;
   let found;
@@ -173,6 +177,15 @@ export async function finish(client, version, number, { waitMs = 1_800_000, paus
   const group = await client.internalGroup(appId);
   // A group with automatic distribution gets every build from Apple, which refuses a second add.
   if (!group.attributes.hasAccessToAllBuilds) await client.addToGroup(group.id, found.id);
+  // Tester feedback is a screenshot sent to Apple: it is turned off when the group has it on, and if Apple refuses that
+  // for an internal group the upload still stands and the run says so.
+  if (group.attributes.feedbackEnabled) {
+    try {
+      await client.turnFeedbackOff(group.id);
+    } catch (error) {
+      say(`tester feedback stays on for ${group.attributes.name}: ${error.message}`);
+    }
+  }
   return group.attributes.name;
 }
 

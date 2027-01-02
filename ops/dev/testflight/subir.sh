@@ -30,6 +30,7 @@ node scripts/testflight.mjs plan --version "$VERSION" ${RENEW[@]+"${RENEW[@]}"} 
 BUILD="$(sed -n 's/^build=//p' "$WORK/plan")"
 sed -n 's/^reason=/plan: /p' "$WORK/plan"
 if [ -z "$BUILD" ]; then
+  [ "$MODE" = renew ] || { echo "plan gave no build number for a release upload" >&2; exit 1; }
   echo "No new build is due yet."
   exit 0
 fi
