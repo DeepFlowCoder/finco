@@ -149,7 +149,7 @@ default; omitido ≠ verde)». Ningún agente vigila los datos de `~/finco`.
 ## Publishing a version
 
 Publishing means merging the pull request that adds `releases/vX.Y.md`: `.github/workflows/release.yml` starts when
-the `suite` of that commit on `main` finishes, and its run ends green only if the version is published and verified.
+the `suite` of that commit on `main` finishes, and its run ends green only if the version is published and verified (and its iPhone app uploaded, step 8, when the version has one).
 Nobody pushes a tag: the workflow creates it, annotated, right before publishing.
 
 ```sh
@@ -204,6 +204,10 @@ no longer typed apart (`NOTAS_ES` does not grow). The release page carries the E
 6. `publicar` compares the draft's bytes with what was rehearsed, creates and pushes the annotated tag and publishes.
 7. `verificar` reads the public API with the previous version's reader (it must be offered the new one), builds the
    download page and checks the hash and the attestation, pinned to the commit it names.
+8. `testflight` (from the first version after the iPhone app, `docs/iphone.md` «TestFlight») starts `testflight.yml` on the tag
+   `publicar` created and waits for its run (`ops/dev/testflight/lanzar.sh`): the iPhone app is built, signed and uploaded
+   to TestFlight there, because the key lives in an environment that only version tags may use. It needs `publicar` only,
+   so a red `testflight` leaves the version published and verified; re-running that job repeats it.
 
 What is rehearsed is the dmg that gets published, not a similar one. A version that fails the rehearsal stays a draft and
 nobody receives it. If `verificar` fails, the version is already public (published tags and versions are not rewritten):

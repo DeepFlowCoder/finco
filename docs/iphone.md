@@ -158,10 +158,59 @@ The door stays http on port 8094 inside Tailscale (`docs/atajo-gasto.md`): Tails
 iPhone and the Mac. The app's App Transport Security allows plain http only to `*.ts.net` names, in Debug and Release
 alike; every other host keeps the https rule. Serving the door over https is a separate question, not decided here.
 
+## TestFlight
+
+Each published version of finco carries its iPhone app to TestFlight, built and signed in GitHub Actions: nobody needs
+Xcode or a Mac for it. The app reaches testers only through the internal group «Interno».
+
+- **When.** `release.yml` has a job `testflight` after `publicar`. That run is on `main`, and the App Store Connect key
+  lives in the GitHub environment `testflight`, whose deployment rule allows tags matching `v*` only; so the job starts
+  `testflight.yml` on the tag `publicar` created, waits for it and ends red when it does. Nothing uploads without the
+  version approval: a tag exists only after a release was published, and `testflight.yml` refuses a tag whose release
+  is not published, a branch and any other ref. A red TestFlight never un-publishes a version.
+- **What the build does** (`ops/dev/testflight/subir.sh`, on `macos-26` with the Xcode of `ios.yml`): draws the icon,
+  generates the project with the pinned XcodeGen, archives with cloud signing (`xcodebuild -allowProvisioningUpdates`
+  with the key), stops if the archived app is not the Release app (`node scripts/testflight.mjs bundle`: one plain-http
+  exception for `ts.net`, no test switch, the icon present, `ITSAppUsesNonExemptEncryption` set to NO), exports with destination `upload`, waits for Apple to
+  process the build, adds it to «Interno» (a group with automatic distribution needs no add) and turns the group's
+  tester feedback off, so no screenshot leaves through TestFlight; if Apple refuses that the run says so and the upload stands.
+- **Encryption.** `ios/project.yml` sets `ITSAppUsesNonExemptEncryption` to NO: finco uses only the encryption iOS provides
+  (https and the Keychain), so Apple asks no export-compliance question per build and every upload, each renewal
+  included, can be installed at once. `bundle` refuses a build without it.
+- **The version.** `MARKETING_VERSION` is the tag's version (`v1.13` is `1.13`). The build number always rises: the
+  version itself for the first upload, then `1.13.1`, `1.13.2` for a rebuild, because iOS takes one to three integers.
+  A re-run of a failed `testflight` job after an upload therefore uploads one more build.
+- **The icon** is drawn from `scripts/lib/icono-finanzas.mjs` at build time (`node scripts/icono-ios.mjs`) as one
+  opaque 1024 px PNG with no alpha channel, into `ios/Finco/Assets.xcassets/AppIcon.appiconset/`, whose two
+  `Contents.json` files are the only committed part; the image is ignored by git. `ios.yml` draws it too and runs the upload's own
+  judge (`node scripts/testflight.mjs bundle`) on its Release build: the icon named `AppIcon` with `Assets.car` (App Store
+  Connect errors 90713 and 90022), one `ts.net` http exception, no test switch and the encryption declaration.
+- **Where the key lives.** Four secrets of the environment `testflight`: `FINCO_ASC_KEY` (the `.p8`),
+  `FINCO_ASC_KEY_ID`, `FINCO_ASC_ISSUER_ID` and `FINCO_ASC_TEAM_ID`, set without anyone reading them. The key needs the
+  Admin role: App Manager cannot use cloud-managed distribution certificates, and `subir.sh` says so when xcodebuild
+  answers «Cloud signing permission error». The App Store Connect calls are `scripts/lib/testflight.mjs`: no npm
+  package, ES256 signed with `node:crypto`, and only `api.appstoreconnect.apple.com`, never following a redirect.
+- **Builds expire after 90 days.** `testflight-renew.yml` runs daily with no secret and starts `testflight.yml` with
+  `renew` on the newest published tag (`ops/dev/testflight/lanzar.sh`, which `release.yml` uses too) and waits for that
+  run, so a failed renewal is a red scheduled run. The run builds the same code with a higher build number only when the
+  newest build of the version is 75 days old, and otherwise ends green having built nothing.
+- **Checking the key.** `testflight-key-check.yml`, run by hand with a version tag as the ref, prints only «works» or
+  «does not work» and the reason. It cannot show the key's role; the first upload does.
+- **Setting it up, once, before the first version tag after this merged:** the App ID
+  `io.github.deepflowcoder.finco` (Certificates, Identifiers & Profiles); the app record in App Store Connect (the API
+  cannot create one; a descriptive name if «finco» is taken); an internal group «Interno» with automatic distribution,
+  the household's phone owner as tester; at least one registered iPhone on the team (the archive signs for development
+  first); the environment `testflight` with its `v*` tag rule, created before that tag because GitHub creates a missing
+  environment with no rules; and its four secrets. The environment comes first.
+- **Not yet.** The SDK rule of April 2027 (iOS 27) needs an Xcode of that SDK; the
+  pin in `testflight.yml` and `ios.yml` moves together.
+
 ## How it is tested
 
 - `swift test --package-path ios/FincoCore`: the pure rules.
 - `node --test scripts/lib/aparatos-iphone.test.mjs`: the door contract, against finco's real door handler.
+- `node --test scripts/lib/testflight.test.mjs`: the App Store Connect module (token, one host, build numbers, renewal,
+  waiting for processing) against a fake API, and the opaque icon.
 - `.github/workflows/ios.yml`, on every pull request and push to `main`: the FincoCore tests, an ad hoc signed
   simulator build, and a journey of sixteen cases (`ios/FincoUITests/JourneyTests.swift`) against finco's real phone
   door with an invented household. `tests/herramientas/iphone-test-host.mjs` runs that door and stands in for

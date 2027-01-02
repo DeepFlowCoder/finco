@@ -71,5 +71,5 @@ export function dibujarIcono(lado, { sangrado = false } = {}) {
 
 /** El maestro, listo para escribir a disco. */
 export function pngDelIcono(lado = LADO_FUENTE, opciones) {
-  return codificarPNG(lado, dibujarIcono(lado, opciones));
+  return codificarPNG(lado, dibujarIcono(lado, opciones), { alfa: opciones?.alfa });
 }

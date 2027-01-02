@@ -101,25 +101,38 @@ function trozo(tipo, datos) {
 
 export const FIRMA_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** RGBA → PNG de 8 bits con canal alfa (color type 6), sin entrelazar y con filtro 0. */
-export function codificarPNG(lado, rgba) {
+/**
+ * RGBA → PNG de 8 bits con canal alfa (color type 6), sin entrelazar y con filtro 0. With `{ alfa: false }` the PNG is
+ * RGB (color type 2) and a pixel that is not opaque throws: App Store Connect refuses an icon with an alpha channel.
+ */
+export function codificarPNG(lado, rgba, { alfa = true } = {}) {
   if (rgba.length !== lado * lado * 4) throw new Error("el RGBA no mide lado × lado × 4");
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(lado, 0);
   ihdr.writeUInt32BE(lado, 4);
   ihdr[8] = 8;   // bits por canal
-  ihdr[9] = 6;   // RGBA
+  ihdr[9] = alfa ? 6 : 2;   // RGBA or RGB
   ihdr[10] = 0;  // compresión deflate
   ihdr[11] = 0;  // filtro adaptativo
   ihdr[12] = 0;  // sin entrelazar
 
   // Cada renglón lleva adelante su byte de FILTRO. Va en 0 (ninguno): el dibujo son planos de
   // color, así que un filtro más listo no compraría nada y sí una forma más de equivocarse.
-  const crudo = Buffer.alloc(lado * (lado * 4 + 1));
+  const canales = alfa ? 4 : 3;
+  const crudo = Buffer.alloc(lado * (lado * canales + 1));
   for (let y = 0; y < lado; y++) {
-    const destino = y * (lado * 4 + 1);
-    crudo[destino] = 0;
-    Buffer.from(rgba.buffer, rgba.byteOffset + y * lado * 4, lado * 4).copy(crudo, destino + 1);
+    const destino = y * (lado * canales + 1);
+    if (alfa) {
+      Buffer.from(rgba.buffer, rgba.byteOffset + y * lado * 4, lado * 4).copy(crudo, destino + 1);
+      continue;
+    }
+    for (let x = 0; x < lado; x++) {
+      const pixel = (y * lado + x) * 4;
+      if (rgba[pixel + 3] !== 255) throw new Error(`the pixel ${x},${y} is not opaque`);
+      crudo[destino + 1 + x * 3] = rgba[pixel];
+      crudo[destino + 2 + x * 3] = rgba[pixel + 1];
+      crudo[destino + 3 + x * 3] = rgba[pixel + 2];
+    }
   }
 
   return Buffer.concat([

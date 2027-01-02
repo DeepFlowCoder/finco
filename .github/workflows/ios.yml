@@ -63,6 +63,10 @@ jobs:
       - name: FincoCore unit tests
         run: swift test --package-path ios/FincoCore
 
+      - name: Draw the app icon
+        # scripts/icono-ios.mjs: the one opaque 1024 px image of the asset catalog, drawn here and never committed.
+        run: node scripts/icono-ios.mjs
+
       - name: Generate the Xcode project
         # ios/xcodegen/generate.sh: XcodeGen at the version and sha256 kept in ios/xcodegen/SHA256SUMS.
         run: bash ios/xcodegen/generate.sh "$RUNNER_TEMP"
@@ -191,6 +195,9 @@ jobs:
           sys.exit(0 if ats == only else 1)
           PY
           done
+          # The judge that stops the TestFlight upload runs on this Release build: the same App Transport Security rule,
+          # no test switch, and the icon App Store Connect refuses an upload without (errors 90713 and 90022).
+          node scripts/testflight.mjs bundle "$release"
           # The test build's switches, and the private WebKit property it reads the page's process with, are compiled
           # out of Release; the Debug build shows the search can find each.
           for word in "-FincoUITest" "_webProcessIdentifier"; do
