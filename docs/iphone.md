@@ -106,10 +106,10 @@ A Mac can hold two households, each its own installation with its own door (port
   new pairing becomes the household the app opens next.
 - Removing a pairing is «Salir» on its pages (or the lock's «Emparejar este iPhone otra vez»): it ends only that
   household's session and Keychain item. The others stay paired and signed in.
-- Offline expenses (the «Gasto» queue) are not here yet: the queue is FINC-364's and has not merged. When it does, each
-  queued line must carry the door's host and port it was noted for and go only there, with that door's «Gasto» key;
-  switching household never moves a line. A shared book (the parents') rejects the «Gasto» routes, so it offers no
-  offline line and is never a choice of «¿En qué hogar?»; only a household whose door takes «Gasto» is asked there.
+- Offline expenses (the «Gasto» queue): each queued line keeps the door it was noted in (host and port) and goes only
+  there, with that door's «Gasto» key, whichever household is open; switching household never moves a line. A shared
+  book (the parents') takes no «Gasto» key, so it offers no offline line and is never a choice of «¿En qué hogar?»; only a
+  household whose door takes «Gasto» is asked there.
 
 ## Face ID
 
