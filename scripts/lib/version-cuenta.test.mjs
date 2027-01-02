@@ -140,12 +140,12 @@ test("sabotage: the number rule rejects a patch with a feat, a minor with only f
   conFeat.confirmar("docs(receipts): r", { "receipts/0601-fijar.md": feat.replace("SHA7", conFeat.shas[0].slice(0, 7)) });
   assert.match(prepararNotas(conFeat.dir, { version: "v1.9", fecha: FECHA }), /^---\nversion: v1\.9\n/);
   assert.throws(() => prepararNotas(conFeat.dir, { version: "v1.8.1", fecha: FECHA }), /version-fuera-de-la-regla/);
-  assert.throws(() => prepararNotas(conFeat.dir, { version: "v2.0", fecha: FECHA }), /version-mayor-reservada/);
+  assert.match(prepararNotas(conFeat.dir, { version: "v2.0", fecha: FECHA }), /^---\nversion: v2\.0\n/);
   const soloFix = repo(t, ["fix(a): arregla algo (#3)"]);
   soloFix.confirmar("docs(releases): línea", { [`releases/lineas/${soloFix.shas[0].slice(0, 12)}.md`]: LINEA(soloFix.shas[0], "arreglo: Cards no longer jump.", "arreglo: Las tarjetas ya no saltan.") });
   assert.throws(() => prepararNotas(soloFix.dir, { version: "v1.9", fecha: FECHA }), /version-fuera-de-la-regla/);
   assert.match(prepararNotas(soloFix.dir, { version: "v1.8.1", fecha: FECHA }), /^---\nversion: v1\.8\.1\n/);
-  assert.equal(MAYORES_APROBADAS.size, 0, "2.0 stays reserved: it is approved by editing MAYORES_APROBADAS in a pull request");
+  assert.deepEqual([...MAYORES_APROBADAS], ["v2.0"], "2.0 is the one approved major; any other major stays reserved until it is added to MAYORES_APROBADAS in a pull request");
 });
 
 test("a malformed declared line, or one about a foreign commit, turns the audit red", (t) => {
